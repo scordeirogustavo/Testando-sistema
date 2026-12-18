@@ -1,11 +1,73 @@
-<div align="center">
+# ManutPro ERP — Plataforma SaaS de Manutenção Industrial (CMMS/EAM)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Sistema web completo de gestão de manutenção industrial voltado para fábricas brasileiras, organizado em **dois ambientes totalmente separados**:
 
-  <h1>Built with AI Studio</h2>
+1. **Ambiente 1 — Painel do Dono do Programa (Super Administrador)**: gestão comercial, financeira e administrativa de todas as empresas clientes, planos de assinatura, faturas, bloqueio automático por inadimplência e acesso temporário auditado ao ERP de cada cliente.
+2. **Ambiente 2 — ERP da Empresa Cliente**: sistema completo de manutenção industrial (ativos por tipo, solicitações, ordens de serviço, preventivas/planejadas com agrupamento inteligente, estoque, compras, equipe, confiabilidade, TPM, relatórios e central de notificações internas), isolado estritamente por `company_id`.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+> **Notificações internas (sem SMTP):** o envio de e-mails de alerta foi totalmente removido. Todos os alertas operacionais (planejadas próximas, agrupamentos, atrasos, emergências, estoque mínimo, calibrações) e financeiros (faturas vencendo, inadimplência, término de teste) funcionam exclusivamente dentro do sistema.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+---
 
-</div>
+## Ambiente 1 — Painel do Dono do Programa
+
+Ao entrar com a conta do dono (`dono@manutpro.com.br`), o usuário cai diretamente no **Painel do Dono**:
+
+- **Dashboard do Negócio**: total de empresas clientes, ativas, em teste, suspensas e inadimplentes, receita mensal recorrente (MRR), valor a receber no mês, valor vencido em aberto, novos clientes no mês e gráfico de receita dos últimos 12 meses.
+- **Empresas Clientes**: cadastro completo, edição, ativação, suspensão, cancelamento, exclusão lógica e botão **Entrar na empresa** (abre o ERP daquele cliente com faixa fixa no topo e botão **Voltar ao Painel do Dono**).
+- **Planos de Assinatura**: criação e edição de planos (ex.: Básico, Profissional, Enterprise) com preço mensal, limite de usuários, limite de equipamentos e módulos liberados.
+- **Pagamentos & Faturas**: controle mensal de assinaturas com geração de faturas do mês seguinte, baixa manual total ou pagamento parcial (Pix, boleto, cartão ou transferência) e cancelamento.
+- **Regra automática de inadimplência**: faturas vencidas acima do limite configurável (padrão: **5 dias**) mudam automaticamente a empresa para **inadimplente** e bloqueiam o login dos usuários dela com uma tela dedicada de regularização. Ao dar baixa no pagamento, o acesso volta automaticamente.
+- **Notificações do Dono**: sino exclusivo para alertas de negócio (`fatura_vencendo`, `empresa_inadimplente`, `teste_acabando`, `nova_empresa`, `assinatura_vencendo`).
+- **Auditoria de Acessos**: registro de entradas, saídas e alterações realizadas pelo dono dentro de empresas clientes.
+
+---
+
+## Ambiente 2 — ERP da Empresa Cliente
+
+Ao entrar com qualquer usuário de uma empresa cliente (ou quando o dono clica em **Entrar na empresa**):
+
+- Isolamento rigoroso por `company_id` — nenhuma empresa vê dados de outra, e nenhum menu de gestão SaaS aparece para clientes.
+- Módulos disponíveis conforme o plano contratado e o perfil de acesso (RBAC):
+  - Dashboard executivo e indicadores (MTBF, MTTR, disponibilidade, cumprimento de preventivas)
+  - Ativos / Equipamentos com cadastro por tipo, hierarquia, QR Code e importação CSV
+  - Solicitações de serviço e Ordens de Serviço (corretiva, preventiva, preditiva, melhoria)
+  - Planejadas & Preventivas com calendário, projeção automática e **agrupamento inteligente**
+  - Estoque / Almoxarifado, Compras, Equipe Técnica, Confiabilidade (5 Porquês), TPM e Relatórios
+  - **Central de Notificações interna** com sino no topo, histórico filtrável, preferências por usuário e ação direta para juntar preventivas próximas.
+- **Tela de acesso bloqueado**: quando a empresa está `inadimplente`, `suspensa` ou `cancelada`, os usuários dela visualizam uma tela específica orientando a regularização financeira (o dono do sistema permanece isento).
+
+---
+
+## Como Cadastrar uma Nova Empresa Cliente
+
+1. Acesse o sistema com o login do dono (`dono@manutpro.com.br`).
+2. No menu lateral do Painel do Dono, clique em **Empresas Clientes** > **Nova Empresa Cliente**.
+3. Preencha razão social, nome fantasia, CNPJ, localização, responsável, contato, **plano**, **valor mensal**, **dia de vencimento** e **período de teste gratuito (em dias)**.
+4. Informe o nome e o e-mail do **primeiro Administrador** da empresa (opcionalmente uma senha inicial).
+5. Ao salvar:
+   - Se a senha inicial não for informada, o sistema exibe um **link de ativação de uso único** (hash SHA-256, válido por 72 horas) para envio direto ao cliente.
+   - O administrador define sua senha e conclui o **Onboarding guiado** da fábrica.
+
+---
+
+## Contas de Demonstração (Dados Iniciais)
+
+No primeiro acesso, você define a senha inicial do dono do sistema (que também pode ser usada nos logins de demonstração após a configuração):
+
+- **Dono do Programa (Ambiente 1)**: `dono@manutpro.com.br`
+- **Calçados Brasil** (`ativa`, 12 faturas pagas): `admin@calcadosbrasil.com.br`
+- **CouroSul Componentes** (`em_teste`, vencendo em 4 dias): `admin@courosul.com.br`
+- **MetalNova Estamparia** (`inadimplente`, fatura Dez R$ 390,00 vencida): `admin@metalnova.com.br`
+
+---
+
+## Banco de Dados e Testes
+
+- O esquema relacional completo em PostgreSQL (incluindo `platform_settings`, `invoices`, status `inadimplente` e coluna `via_owner_access` em `audit_logs`) está documentado em `/database/schema.sql`.
+- No ambiente de execução, os dados ficam persistidos em `/backend/data/manutpro-db.json` (sem uso de Cloud SQL).
+- Para rodar os testes unitários:
+
+```bash
+npx tsx --test backend/*.test.ts
+```
