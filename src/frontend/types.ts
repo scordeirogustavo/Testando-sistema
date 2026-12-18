@@ -118,6 +118,8 @@ export interface CompanySettings {
   retentionDays: number;
   onboardingCompleted?: boolean;
   onboardingStep?: number;
+  /** Aprendizado: desativado por padrão; só o Dono ativa por empresa. */
+  learningEnabled?: boolean;
   enabledModules?: ModuleKey[];
   maxUsers?: number;
   maxEquipment?: number;
@@ -653,3 +655,114 @@ export const MODULE_META: Array<{ key: ModuleKey; label: string }> = [
   { key: 'notificacoes', label: 'Notificações' },
   { key: 'administracao', label: 'Administração' },
 ];
+
+
+// --- Sistemas de aprendizado (desativados por padrão) ---
+export type LearningConfidence = 'baixa' | 'media' | 'alta';
+
+export interface LearningFactor {
+  label: string;
+  value: string;
+  points?: number;
+  maxPoints?: number;
+}
+
+export interface LearningSuggestion {
+  id: number;
+  companyId: number;
+  kind: 'risco_falha' | 'causa_solucao' | 'intervalo_preventivo';
+  assetTag?: string | null;
+  planCode?: string | null;
+  workOrderCode?: string | null;
+  title: string;
+  summary: string;
+  explanation: string[];
+  factors: LearningFactor[];
+  confidence: LearningConfidence;
+  confidenceReason: string;
+  dataUsed: string[];
+  score?: number | null;
+  level?: 'baixo' | 'medio' | 'alto' | null;
+  suggestedAction: string;
+  currentIntervalDays?: number | null;
+  suggestedIntervalDays?: number | null;
+  status: 'pendente' | 'aceita' | 'recusada';
+  decidedByName?: string | null;
+  decidedAt?: string | null;
+  decisionNote?: string;
+  appliedAt?: string | null;
+  createdAt: string;
+}
+
+export interface FailureRisk {
+  assetId: number;
+  assetTag: string;
+  assetName: string;
+  criticality: string;
+  score: number;
+  level: 'baixo' | 'medio' | 'alto';
+  failuresCount: number;
+  mtbfDays: number | null;
+  daysSinceLastFailure: number | null;
+  recentFailures90d: number;
+  overduePreventives: number;
+  factors: LearningFactor[];
+  explanation: string[];
+  confidence: LearningConfidence;
+  confidenceReason: string;
+  dataUsed: string[];
+  suggestedAction: string;
+}
+
+export interface IntervalAnalysis {
+  planId: number;
+  planCode: string;
+  planTitle: string;
+  assetTag: string;
+  currentIntervalDays: number;
+  executions: number;
+  failuresBetween: number;
+  noFindingExecutions: number;
+  lateExecutions: number;
+  sufficient: boolean;
+  reason: string;
+  recommendation: 'manter' | 'encurtar' | 'alongar' | null;
+  suggestedIntervalDays: number | null;
+  explanation: string[];
+  impact: string | null;
+  confidence: LearningConfidence;
+  confidenceReason: string;
+  dataUsed: string[];
+}
+
+export interface SimilarCase {
+  workOrderId: number;
+  code: string;
+  assetTag: string;
+  similarity: number;
+  reasons: string[];
+  symptom: string;
+  rootCause: string;
+  actionTaken: string;
+  downtimeHours: number;
+  totalCost: number;
+  completedAt: string | null;
+}
+
+export interface CauseSuggestionResult {
+  sufficient: boolean;
+  message: string;
+  similarCount: number;
+  confidence: LearningConfidence;
+  confidenceReason: string;
+  dataUsed: string[];
+  suggestions: Array<{
+    cause: string;
+    occurrences: number;
+    sharePercent: number;
+    actions: Array<{ action: string; occurrences: number }>;
+    avgDowntimeHours: number;
+    avgCost: number;
+    examples: SimilarCase[];
+  }>;
+}

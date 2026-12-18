@@ -113,3 +113,47 @@ npm test
 - Senhas iniciais exigem pelo menos 8 caracteres, com letras e números.
 - Alertas são somente notificações dentro do programa; não há envio de e-mail nem dependência de SMTP.
 - O dono acessa empresas clientes pelo Painel do Dono, com registro em auditoria; usuário de cliente só acessa a própria empresa.
+
+## Aprendizado (desativado por padrão)
+
+Três sistemas de sugestão baseados em estatística e regras explicáveis sobre o
+histórico real da própria empresa — sem serviço externo pago e sem enviar dado
+de cliente para fora:
+
+1. **Risco de falha por equipamento** — score 0–100 com fatores abertos (tempo
+   desde a última falha vs. MTBF, quebras recentes, preventivas atrasadas,
+   criticidade, idade/uso), nível baixo/médio/alto e ação sugerida.
+2. **Causa/solução na OS e na solicitação** — casos semelhantes do mesmo
+   equipamento/tipo/sintoma **na mesma empresa**, causas e ações que resolveram
+   ranqueadas por frequência, com links (códigos) das OS anteriores.
+3. **Ajuste de intervalo preventivo** — falhas entre preventivas, execuções sem
+   achado, atrasos e custo/tempo; sugere manter, encurtar ou alongar com
+   justificativa e impacto estimado em execuções/horas por ano.
+
+### Como ativar
+
+- Nasce **desativado para todas as empresas, inclusive demo**
+  (`learningEnabled=false`). Desativado, não aparece menu, tela, alerta nem
+  cálculo — os endpoints respondem 404.
+- Só o **Dono do Sistema** ativa, por empresa: Painel do Dono → Empresas
+  Clientes → Editar → marcar "Aprendizado" (ou `PATCH /api/companies/:id/learning`
+  com `{ "enabled": true }`). Usuário da empresa não consegue ativar.
+- Ativado, a empresa vê o menu **Aprendizado** (risco, sugestões pendentes e
+  histórico de decisões), além de painéis pontuais na OS, na solicitação e em
+  Planejadas.
+
+### Limites honestos (não vender como previsão garantida)
+
+- É estatística descritiva do histórico, **não** é IA preditiva nem garantia de
+  que a falha vai acontecer. Com pouco histórico, o sistema diz "dados
+  insuficientes" em vez de inventar número (mínimos: 3 falhas por equipamento
+  para risco; 4 execuções para intervalo).
+- Toda sugestão mostra base, fatores, dados usados e confiança
+  (baixa/média/alta conforme o tamanho da base).
+- **Nada é automático:** não altera prazo, não cria OS e não muda plano
+  sozinho. Aceitar/recusar é decisão humana registrada (quem, quando e
+  observação); o novo intervalo só é aplicado após a aprovação de quem tem
+  permissão de editar Planejadas.
+- A qualidade depende do registro: OS concluída sem causa raiz/ação tomada não
+  alimenta as sugestões. A arquitetura (funções puras em `backend/learning.ts`)
+  permite evoluir para ML depois, sem mudar as rotas.

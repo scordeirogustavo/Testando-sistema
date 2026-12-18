@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api.ts';
 import { Modal, TableToolbar } from '../components/DataTableControls.tsx';
+import { LearningIntervalPanel } from './LearningView.tsx';
 import {
   formatDateBR,
   formatDateTimeBR,
@@ -40,7 +41,13 @@ interface PreventivePlanRow extends PreventivePlan {
 
 const FREQ_OPTIONS = Object.keys(FREQUENCY_KIND_META) as PreventiveFrequencyKind[];
 
-export function PreventivesView({ permission }: { permission: ModulePermission }) {
+export function PreventivesView({
+  permission,
+  learningEnabled = false,
+}: {
+  permission: ModulePermission;
+  learningEnabled?: boolean;
+}) {
   const [plans, setPlans] = useState<PreventivePlanRow[]>([]);
   const [compliance, setCompliance] = useState(100);
   const [overdueCount, setOverdueCount] = useState(0);
@@ -293,6 +300,7 @@ export function PreventivesView({ permission }: { permission: ModulePermission }
 
   return (
     <div className="space-y-4">
+      {learningEnabled && <LearningIntervalPanel />}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">Planos Ativos</p>

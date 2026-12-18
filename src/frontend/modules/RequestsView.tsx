@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Plus, SearchCheck, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../api.ts';
 import { Modal, PaginationBar, TableToolbar } from '../components/DataTableControls.tsx';
+import { LearningCausePanel } from './LearningView.tsx';
 import { formatDateTimeBR, PRIORITY_LABELS, type ModulePermission } from '../types.ts';
 
 interface ServiceRequestRow {
@@ -35,7 +36,13 @@ const IMPACT_LABELS: Record<string, string> = {
   parada_total: 'Parada total da máquina',
 };
 
-export function RequestsView({ permission }: { permission: ModulePermission }) {
+export function RequestsView({
+  permission,
+  learningEnabled = false,
+}: {
+  permission: ModulePermission;
+  learningEnabled?: boolean;
+}) {
   const [requests, setRequests] = useState<ServiceRequestRow[]>([]);
   const [assets, setAssets] = useState<Array<{ id: number; tag: string; name: string; hierarchyLevel: string }>>([]);
   const [loading, setLoading] = useState(true);
@@ -396,6 +403,12 @@ export function RequestsView({ permission }: { permission: ModulePermission }) {
               className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
+          {learningEnabled && form.assetId && form.description.trim().length >= 8 && (
+            <LearningCausePanel
+              assetId={Number(form.assetId)}
+              description={form.description}
+            />
+          )}
           <div>
             <label htmlFor="req-photo" className="block text-xs font-semibold text-slate-700">
               Referência / URL de Foto (opcional)

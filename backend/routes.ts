@@ -53,6 +53,14 @@ import {
   sanitizeHexColor,
   sanitizeHttpUrl,
 } from './planning.ts';
+import {
+  analyzePreventiveIntervals,
+  applyApprovedInterval,
+  buildPendingSuggestions,
+  computeFailureRisks,
+  isLearningEnabled,
+  suggestCauseSolution,
+} from './learning.ts';
 import type {
   Asset,
   Company,
@@ -1520,6 +1528,8 @@ export function createApiRouter(): express.Router {
       retentionDays: 90,
       onboardingCompleted: false,
       onboardingStep: 1,
+      // Aprendizado nasce DESATIVADO; só o Dono ativa depois, por empresa.
+      learningEnabled: false,
       active: status === 'ativa' || status === 'em_teste',
       createdAt: new Date().toISOString(),
       deletedAt: null,
@@ -1639,6 +1649,8 @@ export function createApiRouter(): express.Router {
     if (body.subscriptionStartedAt !== undefined) company.subscriptionStartedAt = body.subscriptionStartedAt.slice(0, 10);
     if (body.subscriptionExpiresAt !== undefined) company.subscriptionExpiresAt = body.subscriptionExpiresAt.slice(0, 10);
     if (body.paymentStatus !== undefined) company.paymentStatus = body.paymentStatus;
+    // Só o Dono (esta rota é requireSuperAdmin) liga/desliga o aprendizado.
+    if (body.learningEnabled !== undefined) company.learningEnabled = body.learningEnabled === true;
 
     appendAudit(req.auth!.user, 'companies', id, 'update', `Empresa ${company.name} atualizada`, null, null, 0);
     saveDb();
@@ -1717,6 +1729,279 @@ export function createApiRouter(): express.Router {
     appendAudit(req.auth!.user, 'companies', companyId, 'update', `Onboarding atualizado: passo ${company.onboardingStep}${company.onboardingCompleted ? ' (concluído)' : ''}`, null, null, companyId);
     saveDb();
     res.json({ onboardingCompleted: company.onboardingCompleted, onboardingStep: company.onboardingStep });
+  });
+
+  // =========================================================================
+  // 0.3 APRENDIZADO (DESATIVADO por padrão; só o Dono ativa por empresa)
+  // Desativado: endpoints respondem 404 e nenhum cálculo é executado.
+  // =========================================================================
+  router.patch('/companies/:id/learning', requireSuperAdmin, (req: AuthedRequest, res) => {
+    const db = getDb();
+    const id = Number(req.params.id);
+    const company = db.companies.find((c) => c.id === id && !c.deletedAt);
+    if (!company) {
+      res.status(404).json({ error: 'Empresa não encontrada.' });
+      return;
+    }
+    const { enabled } = req.body as { enabled?: boolean };
+    if (typeof enabled !== 'boolean') {
+      res.status(400).json({ error: 'Informe enabled (true/false).' });
+      return;
+    }
+    company.learningEnabled = enabled;
+    appendAudit(
+      req.auth!.user, 'companies', id, 'update',
+      `Aprendizado ${enabled ? 'ATIVADO' : 'DESATIVADO'} para a empresa ${company.name} pelo Dono do Sistema`,
+      null, null, 0,
+    );
+    saveDb();
+    res.json({ company: sanitizeCompanyForClient(company, db) });
+  });
+
+  // Gate: sem a flag da empresa, o recurso "não existe" (404, sem cálculo).
+  function learningGate(req: AuthedRequest, res: express.Response) {
+    const db = getDb();
+    const companyId = getTenantId(req);
+    const company = db.companies.find((c) => c.id === companyId && !c.deletedAt);
+    if (!company || !isLearningEnabled(company)) {
+      res.status(404).json({ error: 'Recurso não disponível.' });
+      return null;
+    }
+    return { db, companyId, company };
+  }
+
+  function canDecideLearning(req: AuthedRequest): boolean {
+    const { user, effectiveProfile } = req.auth!;
+    return (
+      Boolean(user.isSuperAdmin) ||
+      ['admin', 'gestor', 'pcm'].includes(effectiveProfile.slug) ||
+      Boolean(effectiveProfile.permissions.indicadores?.edit)
+    );
+  }
+
+  router.get('/learning/overview', requirePermission('indicadores', 'view'), (req: AuthedRequest, res) => {
+    const gate = learningGate(req, res);
+    if (!gate) return;
+    const { db, companyId } = gate;
+    const now = nowInSaoPaulo();
+    const { risks, insufficient } = computeFailureRisks(db, companyId, now);
+    const intervalAnalyses = analyzePreventiveIntervals(db, companyId, now);
+    const suggestions = db.learningSuggestions
+      .filter((s) => s.companyId === companyId && !s.deletedAt)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+    res.json({
+      enabled: true,
+      risks,
+      insufficient,
+      intervalAnalyses,
+      pending: suggestions.filter((s) => s.status === 'pendente'),
+      decisions: suggestions.filter((s) => s.status !== 'pendente'),
+      disclaimer:
+        'Sugestões estatísticas sobre o histórico da própria empresa. Não é previsão garantida: ' +
+        'toda ação depende de aprovação humana registrada.',
+    });
+  });
+
+  router.post('/learning/refresh', requirePermission('indicadores', 'view'), (req: AuthedRequest, res) => {
+    const gate = learningGate(req, res);
+    if (!gate) return;
+    const { db, companyId } = gate;
+    if (!canDecideLearning(req)) {
+      res.status(403).json({ error: 'Sem permissão para gerar sugestões de aprendizado.' });
+      return;
+    }
+    const now = nowInSaoPaulo();
+    const generated = buildPendingSuggestions(db, companyId, now);
+    let created = 0;
+    let updated = 0;
+    for (const item of generated) {
+      const existing = db.learningSuggestions.find(
+        (s) => s.companyId === companyId && s.dedupeKey === item.dedupeKey && !s.deletedAt,
+      );
+      if (existing && existing.status !== 'pendente') continue; // decisão humana é respeitada
+      if (existing) {
+        Object.assign(existing, item, { updatedAt: now.toISOString() });
+        updated += 1;
+      } else {
+        db.learningSuggestions.push({
+          ...item,
+          id: nextId(db.learningSuggestions),
+          status: 'pendente',
+          decidedByUserId: null,
+          decidedByName: null,
+          decidedAt: null,
+          decisionNote: '',
+          appliedAt: null,
+          createdAt: now.toISOString(),
+          updatedAt: now.toISOString(),
+          deletedAt: null,
+        });
+        created += 1;
+      }
+    }
+    appendAudit(req.auth!.user, 'learning_suggestions', companyId, 'create',
+      `Sugestões de aprendizado geradas: ${created} nova(s), ${updated} atualizada(s)`, null, null, companyId);
+    saveDb();
+    res.json({
+      created,
+      updated,
+      pending: db.learningSuggestions.filter(
+        (s) => s.companyId === companyId && !s.deletedAt && s.status === 'pendente',
+      ),
+    });
+  });
+
+  router.post('/learning/suggestions/:id/decision', requirePermission('indicadores', 'view'), (req: AuthedRequest, res) => {
+    const gate = learningGate(req, res);
+    if (!gate) return;
+    const { db, companyId } = gate;
+    const id = Number(req.params.id);
+    const suggestion = db.learningSuggestions.find(
+      (s) => s.id === id && s.companyId === companyId && !s.deletedAt,
+    );
+    if (!suggestion) {
+      res.status(404).json({ error: 'Sugestão não encontrada.' });
+      return;
+    }
+    if (suggestion.status !== 'pendente') {
+      res.status(409).json({ error: 'Esta sugestão já foi decidida.' });
+      return;
+    }
+    const { decision, note } = req.body as { decision?: string; note?: string };
+    if (decision !== 'aceita' && decision !== 'recusada') {
+      res.status(400).json({ error: 'Decisão inválida: use aceita ou recusada.' });
+      return;
+    }
+    const { user, effectiveProfile } = req.auth!;
+    const canDecide =
+      suggestion.kind === 'causa_solucao'
+        ? canDecideLearning(req) || Boolean(effectiveProfile.permissions.ordens_servico?.edit)
+        : canDecideLearning(req);
+    if (!canDecide) {
+      res.status(403).json({ error: 'Sem permissão para decidir esta sugestão.' });
+      return;
+    }
+
+    // Aplicar intervalo exige também permissão de editar preventivas.
+    let applied: { previousIntervalDays: number; nextExecutionAt: string } | null = null;
+    if (decision === 'aceita' && suggestion.kind === 'intervalo_preventivo') {
+      if (!user.isSuperAdmin && !effectiveProfile.permissions.preventivas?.edit) {
+        res.status(403).json({ error: 'Aplicar o novo intervalo exige permissão de editar Planejadas.' });
+        return;
+      }
+      const plan = db.preventivePlans.find(
+        (p) => p.id === suggestion.planId && p.companyId === companyId && !p.deletedAt,
+      );
+      if (!plan || !suggestion.suggestedIntervalDays) {
+        res.status(404).json({ error: 'Plano preventivo da sugestão não encontrado.' });
+        return;
+      }
+      applied = applyApprovedInterval(plan, suggestion.suggestedIntervalDays, dateOnlyInSaoPaulo());
+      suggestion.appliedAt = nowInSaoPaulo().toISOString();
+      syncAutomaticNotifications(db);
+    }
+
+    suggestion.status = decision;
+    suggestion.decidedByUserId = user.id;
+    suggestion.decidedByName = user.name;
+    suggestion.decidedAt = nowInSaoPaulo().toISOString();
+    suggestion.decisionNote = (note || '').trim().slice(0, 500);
+    suggestion.updatedAt = suggestion.decidedAt;
+    appendAudit(user, 'learning_suggestions', suggestion.id, 'update',
+      `Sugestão de aprendizado ${decision}: ${suggestion.title}` +
+        (applied ? ` (intervalo ${applied.previousIntervalDays}d -> ${suggestion.suggestedIntervalDays}d, próxima ${applied.nextExecutionAt})` : ''),
+      null, null, companyId);
+    saveDb();
+    res.json({ suggestion, applied });
+  });
+
+  // Causa/solução para uma OS existente ou para asset+sintoma (solicitação/OS nova)
+  router.get('/learning/similar-cases', requirePermission('ordens_servico', 'view'), (req: AuthedRequest, res) => {
+    const gate = learningGate(req, res);
+    if (!gate) return;
+    const { db, companyId } = gate;
+    const workOrderId = Number(req.query.workOrderId || 0);
+    let assetId = Number(req.query.assetId || 0);
+    let symptom = String(req.query.symptom || '');
+    let description = String(req.query.description || '');
+    if (workOrderId > 0) {
+      const wo = db.workOrders.find((w) => w.id === workOrderId && w.companyId === companyId && !w.deletedAt);
+      if (!wo) {
+        res.status(404).json({ error: 'Ordem de serviço não encontrada.' });
+        return;
+      }
+      assetId = wo.assetId;
+      symptom = symptom || wo.symptom || '';
+      description = description || wo.description || '';
+    }
+    if (!assetId) {
+      res.status(400).json({ error: 'Informe workOrderId ou assetId.' });
+      return;
+    }
+    const result = suggestCauseSolution(db, companyId, {
+      assetId, symptom, description,
+      excludeWorkOrderId: workOrderId > 0 ? workOrderId : undefined,
+    });
+    res.json(result);
+  });
+
+  // Registrar aceite/recusa de uma sugestão de causa mostrada na OS/solicitação
+  router.post('/learning/cause-decision', requirePermission('ordens_servico', 'view'), (req: AuthedRequest, res) => {
+    const gate = learningGate(req, res);
+    if (!gate) return;
+    const { db, companyId } = gate;
+    const { user, effectiveProfile } = req.auth!;
+    if (!canDecideLearning(req) && !effectiveProfile.permissions.ordens_servico?.edit) {
+      res.status(403).json({ error: 'Sem permissão para registrar esta decisão.' });
+      return;
+    }
+    const body = req.body as {
+      workOrderId?: number; assetId?: number; cause?: string; action?: string;
+      decision?: string; note?: string; similarCount?: number;
+    };
+    if (!body.cause?.trim() || (body.decision !== 'aceita' && body.decision !== 'recusada')) {
+      res.status(400).json({ error: 'Informe causa e decisão (aceita/recusada).' });
+      return;
+    }
+    const wo = body.workOrderId
+      ? db.workOrders.find((w) => w.id === body.workOrderId && w.companyId === companyId && !w.deletedAt)
+      : undefined;
+    const assetId = wo?.assetId || Number(body.assetId || 0) || null;
+    const asset = assetId ? db.assets.find((a) => a.id === assetId && a.companyId === companyId) : undefined;
+    const nowIso = nowInSaoPaulo().toISOString();
+    const suggestion = {
+      id: nextId(db.learningSuggestions),
+      companyId,
+      kind: 'causa_solucao' as const,
+      dedupeKey: `causa:${wo?.id || assetId || 0}:${body.cause.trim().toLowerCase()}:${nowIso}`,
+      assetId,
+      assetTag: asset?.tag || null,
+      assetName: asset?.name || null,
+      workOrderId: wo?.id || null,
+      workOrderCode: wo?.code || null,
+      title: `Causa sugerida${wo ? ` para ${wo.code}` : ''}: ${body.cause.trim()}`,
+      summary: body.action?.trim() ? `Ação que resolveu em casos semelhantes: ${body.action.trim()}` : '',
+      explanation: [`Base: ${body.similarCount ?? 0} caso(s) semelhante(s) no histórico da empresa.`],
+      factors: [],
+      confidence: 'media' as const,
+      confidenceReason: 'Confiança conforme casos semelhantes exibidos na tela da OS.',
+      dataUsed: ['OS concluídas semelhantes da própria empresa'],
+      suggestedAction: body.action?.trim() || '',
+      status: body.decision as 'aceita' | 'recusada',
+      decidedByUserId: user.id,
+      decidedByName: user.name,
+      decidedAt: nowIso,
+      decisionNote: (body.note || '').trim().slice(0, 500),
+      appliedAt: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    };
+    db.learningSuggestions.push(suggestion);
+    appendAudit(user, 'learning_suggestions', suggestion.id, 'create',
+      `Sugestão de causa ${body.decision}: ${suggestion.title}`, null, null, companyId);
+    saveDb();
+    res.status(201).json({ suggestion });
   });
 
   // =========================================================================

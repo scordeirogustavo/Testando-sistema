@@ -111,6 +111,12 @@ export interface Company {
   retentionDays: number; // >= 90
   onboardingCompleted: boolean;
   onboardingStep: number; // 1..5
+  /**
+   * Sistemas de aprendizado (risco de falha, causa/solução, intervalo preventivo).
+   * DESATIVADO por padrão para todas as empresas, inclusive demo.
+   * Só o Dono do Sistema ativa, por empresa, no Painel do Dono.
+   */
+  learningEnabled?: boolean;
   active: boolean;
   createdAt: string;
   deletedAt?: string | null;
@@ -688,6 +694,56 @@ export interface AuditLog {
   createdAt: string;
 }
 
+export type LearningSuggestionKind = 'risco_falha' | 'causa_solucao' | 'intervalo_preventivo';
+export type LearningConfidence = 'baixa' | 'media' | 'alta';
+export type LearningSuggestionStatus = 'pendente' | 'aceita' | 'recusada';
+
+export interface LearningFactor {
+  label: string;
+  value: string;
+  points?: number;
+  maxPoints?: number;
+}
+
+/**
+ * Sugestão gerada pelos sistemas de aprendizado + decisão humana registrada.
+ * Nada é aplicado automaticamente: aceitar/recusar é sempre ação de uma pessoa.
+ */
+export interface LearningSuggestion {
+  id: number;
+  companyId: number;
+  kind: LearningSuggestionKind;
+  dedupeKey: string;
+  assetId?: number | null;
+  assetTag?: string | null;
+  assetName?: string | null;
+  planId?: number | null;
+  planCode?: string | null;
+  workOrderId?: number | null;
+  workOrderCode?: string | null;
+  title: string;
+  summary: string;
+  explanation: string[];
+  factors: LearningFactor[];
+  confidence: LearningConfidence;
+  confidenceReason: string;
+  dataUsed: string[];
+  score?: number | null;
+  level?: 'baixo' | 'medio' | 'alto' | null;
+  suggestedAction: string;
+  currentIntervalDays?: number | null;
+  suggestedIntervalDays?: number | null;
+  status: LearningSuggestionStatus;
+  decidedByUserId?: number | null;
+  decidedByName?: string | null;
+  decidedAt?: string | null;
+  decisionNote?: string;
+  appliedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string | null;
+}
+
 export interface DatabaseState {
   platformSettings: PlatformSettings;
   subscriptionPlans: SubscriptionPlan[];
@@ -726,5 +782,6 @@ export interface DatabaseState {
   tpmOpls: TpmOpl[];
   notifications: NotificationItem[];
   auditLogs: AuditLog[];
+  learningSuggestions: LearningSuggestion[];
   adminClaimed: boolean;
 }

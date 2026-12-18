@@ -137,6 +137,7 @@ export function OwnerConsole({
     billingDueDay: 10,
     trialDays: 14,
     status: 'em_teste' as CompanyStatus,
+    learningEnabled: false,
     adminName: '',
     adminEmail: '',
     adminPassword: '',
@@ -298,6 +299,7 @@ export function OwnerConsole({
       billingDueDay: 10,
       trialDays: 14,
       status: 'em_teste',
+      learningEnabled: false,
       adminName: '',
       adminEmail: '',
       adminPassword: '',
@@ -323,6 +325,7 @@ export function OwnerConsole({
       billingDueDay: c.billingDueDay ?? 10,
       trialDays: c.trialDays ?? 0,
       status: c.status || 'ativa',
+      learningEnabled: c.learningEnabled === true,
       adminName: '',
       adminEmail: '',
       adminPassword: '',
@@ -351,6 +354,7 @@ export function OwnerConsole({
             billingDueDay: Number(companyForm.billingDueDay),
             trialDays: Number(companyForm.trialDays),
             status: companyForm.status,
+            learningEnabled: companyForm.learningEnabled,
           }),
         });
         showToast('Empresa atualizada com sucesso!');
@@ -1109,6 +1113,9 @@ export function OwnerConsole({
                               >
                                 {st.label}
                               </span>
+                              <p className={`mt-1 text-[10px] font-semibold ${c.learningEnabled ? 'text-indigo-700' : 'text-slate-400'}`}>
+                                Aprendizado: {c.learningEnabled ? 'ativado' : 'desativado'}
+                              </p>
                               {(c.overdueAmount || 0) > 0 && (
                                 <p className="mt-1 font-mono text-[10px] font-semibold text-red-600">
                                   {formatCurrencyBRL(c.overdueAmount || 0)} venc.
@@ -1873,6 +1880,31 @@ export function OwnerConsole({
                     </select>
                   </div>
                 </div>
+
+                {editingCompany && (
+                  <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 p-3">
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={companyForm.learningEnabled}
+                        onChange={(e) =>
+                          setCompanyForm((f) => ({ ...f, learningEnabled: e.target.checked }))
+                        }
+                        className="mt-1 h-5 w-5 shrink-0 rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>
+                        <span className="block text-sm font-semibold text-slate-900">
+                          Aprendizado (risco de falha, causa/solução e intervalo preventivo)
+                        </span>
+                        <span className="mt-0.5 block text-xs text-slate-600">
+                          Desativado por padrão. Só você, dono do sistema, pode ativar por empresa.
+                          A empresa não consegue ligar sozinha. As sugestões são estatísticas do
+                          histórico dela, sempre com aprovação humana — não é previsão garantida.
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                )}
 
                 {!editingCompany && (
                   <div className="border-t border-slate-200 pt-4 space-y-3">

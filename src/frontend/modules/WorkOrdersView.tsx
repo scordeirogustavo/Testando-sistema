@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api.ts';
 import { Modal, PaginationBar, SortableTh, TableToolbar } from '../components/DataTableControls.tsx';
+import { LearningCausePanel } from './LearningView.tsx';
 import {
   formatCurrencyBRL,
   formatDateBR,
@@ -68,7 +69,13 @@ const KANBAN_COLUMNS: Array<{ status: string; label: string }> = [
   { status: 'concluida', label: 'Concluída' },
 ];
 
-export function WorkOrdersView({ permission }: { permission: ModulePermission }) {
+export function WorkOrdersView({
+  permission,
+  learningEnabled = false,
+}: {
+  permission: ModulePermission;
+  learningEnabled?: boolean;
+}) {
   const [orders, setOrders] = useState<WorkOrderRow[]>([]);
   const [assets, setAssets] = useState<Array<{ id: number; tag: string; name: string; hierarchyLevel: string }>>([]);
   const [technicians, setTechnicians] = useState<Array<{ id: number; name: string; hourlyCost: number }>>([]);
@@ -893,6 +900,22 @@ export function WorkOrdersView({ permission }: { permission: ModulePermission })
                   />
                 </div>
               </div>
+
+              {learningEnabled && (
+                <LearningCausePanel
+                  assetId={selectedOrder.assetId}
+                  workOrderId={selectedOrder.id}
+                  symptom={selectedOrder.symptom}
+                  description={selectedOrder.description}
+                  onUseSuggestion={(cause, action) =>
+                    setEditDetail((prev) => ({
+                      ...prev,
+                      rootCause: cause,
+                      actionTaken: prev.actionTaken || action,
+                    }))
+                  }
+                />
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

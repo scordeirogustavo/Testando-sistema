@@ -67,6 +67,7 @@ export const TABLE_DEFS: TableDef[] = [
   { key: 'tpmOpls', table: 'tpm_opls', tenant: 'required' },
   { key: 'notifications', table: 'notifications', tenant: 'platform-or-tenant' },
   { key: 'auditLogs', table: 'audit_logs', tenant: 'platform-or-tenant' },
+  { key: 'learningSuggestions', table: 'learning_suggestions', tenant: 'required' },
 ];
 
 function tableSql(def: TableDef): string {
@@ -108,7 +109,7 @@ function tableSql(def: TableDef): string {
 
 export function migrationSql(): string {
   return [
-    `-- ManutPro ERP migration 001: PostgreSQL relational persistence`,
+    `-- ManutPro ERP migrations 001+002: PostgreSQL relational persistence (+ learning_suggestions)`,
     `CREATE TABLE IF NOT EXISTS schema_migrations (
        version INTEGER PRIMARY KEY,
        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -120,7 +121,7 @@ export function migrationSql(): string {
        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
      );`,
     ...TABLE_DEFS.map(tableSql),
-    `INSERT INTO schema_migrations(version) VALUES (1) ON CONFLICT DO NOTHING;`,
+    `INSERT INTO schema_migrations(version) VALUES (1), (2) ON CONFLICT DO NOTHING;`,
   ].join('\n\n');
 }
 

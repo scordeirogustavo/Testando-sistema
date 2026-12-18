@@ -639,6 +639,7 @@ export function buildSeedDatabase(): DatabaseState {
       preventiveMergeWindowDays: 7,
       retentionDays: 90,
       onboardingCompleted: true,
+      learningEnabled: false,
       onboardingStep: 5,
       active: true,
       createdAt: daysOffsetISO(-360),
@@ -671,6 +672,7 @@ export function buildSeedDatabase(): DatabaseState {
       preventiveMergeWindowDays: 7,
       retentionDays: 90,
       onboardingCompleted: true,
+      learningEnabled: false,
       onboardingStep: 5,
       active: true,
       createdAt: daysOffsetISO(-10), // novo cliente no mês!
@@ -703,6 +705,7 @@ export function buildSeedDatabase(): DatabaseState {
       preventiveMergeWindowDays: 7,
       retentionDays: 90,
       onboardingCompleted: true,
+      learningEnabled: false,
       onboardingStep: 5,
       active: true,
       createdAt: daysOffsetISO(-120),
@@ -3516,6 +3519,7 @@ export function buildSeedDatabase(): DatabaseState {
     preventivePlans: [...preventivePlans, ...c2Plans, ...c3Plans],
     preventiveMergeHistory: [] as PreventiveMergeHistoryItem[],
     dismissedMergePairs: [] as DismissedMergePair[],
+    learningSuggestions: [],
     suppliers,
     purchaseRequests,
     failureAnalyses,
@@ -3553,6 +3557,7 @@ function normalizeDbState(db: DatabaseState): DatabaseState {
   }
   if (!Array.isArray(db.preventiveMergeHistory)) db.preventiveMergeHistory = [];
   if (!Array.isArray(db.dismissedMergePairs)) db.dismissedMergePairs = [];
+  if (!Array.isArray(db.learningSuggestions)) db.learningSuggestions = [];
 
   for (const c of db.companies) {
     const plan = db.subscriptionPlans.find((p) => p.id === c.planId);
@@ -3573,6 +3578,7 @@ function normalizeDbState(db: DatabaseState): DatabaseState {
     if (!c.subscriptionStartedAt) c.subscriptionStartedAt = dateOnlyOffset(-30);
     if (!c.paymentStatus) c.paymentStatus = 'em_dia';
     if (c.onboardingCompleted === undefined) c.onboardingCompleted = true;
+    if (c.learningEnabled === undefined) c.learningEnabled = false;
     if (!c.onboardingStep) c.onboardingStep = 5;
     if (!c.createdAt) c.createdAt = daysOffsetISO(-30);
   }
@@ -3647,6 +3653,7 @@ export function buildMinimalDatabase(): DatabaseState {
     preventiveMergeHistory: empty(), dismissedMergePairs: empty(), suppliers: empty(),
     purchaseRequests: empty(), failureAnalyses: empty(), tpmTags: empty(),
     tpmAutonomousRoutines: empty(), tpmOpls: empty(), notifications: empty(), auditLogs: empty(),
+    learningSuggestions: empty(),
     adminClaimed: false,
   };
 }

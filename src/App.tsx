@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   Boxes,
+  BrainCircuit,
   CalendarCheck2,
   Check,
   CheckCheck,
@@ -44,6 +45,7 @@ import { AdminView } from './frontend/modules/AdminView.tsx';
 import { AssetsView } from './frontend/modules/AssetsView.tsx';
 import { DashboardView } from './frontend/modules/DashboardView.tsx';
 import { InventoryView } from './frontend/modules/InventoryView.tsx';
+import { LearningView } from './frontend/modules/LearningView.tsx';
 import { getNotificationIcon, NotificationsView } from './frontend/modules/NotificationsView.tsx';
 import { OnboardingWizard } from './frontend/modules/OnboardingWizard.tsx';
 import { OwnerConsole } from './frontend/modules/OwnerConsole.tsx';
@@ -66,8 +68,10 @@ import {
   type ProfileSlug,
 } from './frontend/types.ts';
 
+type AppModuleKey = ModuleKey | 'aprendizado';
+
 const NAV_ITEMS: Array<{
-  key: ModuleKey;
+  key: AppModuleKey;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
@@ -80,6 +84,8 @@ const NAV_ITEMS: Array<{
   { key: 'compras', label: 'Compras', icon: ShoppingBag },
   { key: 'equipe', label: 'Equipe Técnica', icon: Users },
   { key: 'indicadores', label: 'Indicadores', icon: BarChart3 },
+  // Só aparece se o Dono ativou o aprendizado para a empresa (desativado por padrão)
+  { key: 'aprendizado', label: 'Aprendizado', icon: BrainCircuit },
   { key: 'tpm', label: 'TPM / Melhoria', icon: Sparkles },
   { key: 'notificacoes', label: 'Notificações', icon: Bell },
   { key: 'administracao', label: 'Administração', icon: Settings },
@@ -116,7 +122,7 @@ export default function App() {
   const [notifRefreshKey, setNotifRefreshKey] = useState(0);
   const [dismissedToastIds, setDismissedToastIds] = useState<number[]>([]);
   const [mergeBusyId, setMergeBusyId] = useState<number | null>(null);
-  const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard');
+  const [activeModule, setActiveModule] = useState<AppModuleKey>('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
@@ -260,16 +266,18 @@ export default function App() {
     setUnreadCount(me.unreadCount);
     setNotifRefreshKey((k) => k + 1);
 
-    const allowedByPlan = (mod: ModuleKey) => {
+    const allowedByPlan = (mod: AppModuleKey) => {
+      if (mod === 'aprendizado') return me.company?.learningEnabled === true;
       if (me.user.isSuperAdmin || mod === 'notificacoes') return true;
       if (!me.company?.enabledModules?.length) return true;
       return me.company.enabledModules.includes(mod);
     };
-    const firstAllowed = NAV_ITEMS.find(
-      (n) => me.effectiveProfile.permissions[n.key]?.view && allowedByPlan(n.key),
-    );
-    const canViewActive =
-      me.effectiveProfile.permissions[activeModule]?.view && allowedByPlan(activeModule);
+    const canView = (mod: AppModuleKey) =>
+      mod === 'aprendizado'
+        ? Boolean(me.effectiveProfile.permissions.indicadores?.view)
+        : Boolean(me.effectiveProfile.permissions[mod]?.view);
+    const firstAllowed = NAV_ITEMS.find((n) => canView(n.key) && allowedByPlan(n.key));
+    const canViewActive = canView(activeModule) && allowedByPlan(activeModule);
     if (firstAllowed && !canViewActive) {
       setActiveModule(firstAllowed.key);
     }
@@ -301,7 +309,9 @@ export default function App() {
       // Ambiente 2: Cliente cai direto no ERP isolado da própria empresa
       setSelectedCompanyId(null);
       setCompany(payload.company || null);
-      const firstAllowed = NAV_ITEMS.find((n) => payload.effectiveProfile.permissions[n.key]?.view);
+      const firstAllowed = NAV_ITEMS.find(
+        (n) => n.key !== 'aprendizado' && payload.effectiveProfile.permissions[n.key]?.view,
+      );
       setActiveModule(firstAllowed ? firstAllowed.key : 'solicitacoes');
       loadMe().catch(() => {});
     }
@@ -432,7 +442,12 @@ export default function App() {
   }
 
   // AMBIENTE 2 — ERP DA EMPRESA CLIENTE (isolado por companyId)
+  const learningEnabled = company?.learningEnabled === true;
   const visibleNav = NAV_ITEMS.filter((item) => {
+    if (item.key === 'aprendizado') {
+      // Desativado por padrão: sem flag do Dono, o item nem existe no menu.
+      return learningEnabled && Boolean(effectiveProfile.permissions.indicadores?.view);
+    }
     if (!effectiveProfile.permissions[item.key]?.view) return false;
     if (!user.isSuperAdmin && company?.enabledModules?.length) {
       if (item.key !== 'notificacoes' && !company.enabledModules.includes(item.key)) {
@@ -442,7 +457,10 @@ export default function App() {
     return true;
   });
   const currentNav = NAV_ITEMS.find((n) => n.key === activeModule) || visibleNav[0];
-  const currentPermission = effectiveProfile.permissions[activeModule] || {
+  const currentPermission =
+    activeModule === 'aprendizado'
+      ? effectiveProfile.permissions.indicadores
+      : effectiveProfile.permissions[activeModule] || {
     view: false,
     create: false,
     edit: false,
@@ -469,11 +487,17 @@ export default function App() {
       case 'ativos':
         return <AssetsView key={`assets-${tenantRefreshKey}`} permission={currentPermission} />;
       case 'solicitacoes':
-        return <RequestsView key={`req-${tenantRefreshKey}`} permission={currentPermission} />;
+        return (
+          <RequestsView key={`req-${tenantRefreshKey}`} permission={currentPermission} learningEnabled={learningEnabled} />
+        );
       case 'ordens_servico':
-        return <WorkOrdersView key={`wo-${tenantRefreshKey}`} permission={currentPermission} />;
+        return (
+          <WorkOrdersView key={`wo-${tenantRefreshKey}`} permission={currentPermission} learningEnabled={learningEnabled} />
+        );
       case 'preventivas':
-        return <PreventivesView key={`prev-${tenantRefreshKey}`} permission={currentPermission} />;
+        return (
+          <PreventivesView key={`prev-${tenantRefreshKey}`} permission={currentPermission} learningEnabled={learningEnabled} />
+        );
       case 'estoque':
         return (
           <InventoryView
@@ -488,6 +512,9 @@ export default function App() {
         return <TeamView key={`team-${tenantRefreshKey}`} permission={currentPermission} />;
       case 'indicadores':
         return <ReliabilityView key={`rel-${tenantRefreshKey}`} permission={currentPermission} />;
+      case 'aprendizado':
+        // Segunda trava: mesmo com estado forçado, sem flag não renderiza nada.
+        return learningEnabled ? <LearningView key={`learn-${tenantRefreshKey}`} /> : null;
       case 'tpm':
         return <TpmView key={`tpm-${tenantRefreshKey}`} permission={currentPermission} />;
       case 'notificacoes':
