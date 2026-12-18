@@ -32,6 +32,7 @@ import {
   setUnauthorizedHandler,
   type BlockedAccountInfo,
 } from './frontend/api.ts';
+import { LandingPage } from './frontend/components/LandingPage.tsx';
 import { LoginView, type DemoAccountItem } from './frontend/components/LoginView.tsx';
 import { AdminView } from './frontend/modules/AdminView.tsx';
 import { AssetsView } from './frontend/modules/AssetsView.tsx';
@@ -111,6 +112,15 @@ export default function App() {
     return new URLSearchParams(window.location.search).get('setupToken') || '';
   });
 
+  // Visitante sem login vê a página comercial; "Entrar" leva ao login.
+  // Link de ativação (setupToken) e conta bloqueada vão direto ao fluxo próprio.
+  const [publicView, setPublicView] = useState<'landing' | 'login'>(() =>
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('setupToken')
+      ? 'login'
+      : 'landing',
+  );
+
   const bellContainerRef = useRef<HTMLDivElement | null>(null);
 
   const refreshStatus = useCallback(async () => {
@@ -147,6 +157,7 @@ export default function App() {
     setBlockedHandler((info) => {
       clearSessionState();
       setBlockedInfo(info);
+      setPublicView('login');
     });
     return () => {
       setUnauthorizedHandler(null);
@@ -358,6 +369,7 @@ export default function App() {
   function handleLogout() {
     clearSessionState();
     setBlockedInfo(null);
+    setPublicView('landing');
     refreshStatus().catch(() => {});
   }
 
@@ -370,6 +382,9 @@ export default function App() {
   }
 
   if (!user || !effectiveProfile) {
+    if (publicView === 'landing' && !setupToken && !blockedInfo) {
+      return <LandingPage onLogin={() => setPublicView('login')} />;
+    }
     return (
       <LoginView
         needsAdminSetup={authStatus.needsAdminSetup}
@@ -380,6 +395,7 @@ export default function App() {
         externalBlockedInfo={blockedInfo}
         onClearExternalBlocked={() => setBlockedInfo(null)}
         onClearSetupToken={clearSetupToken}
+        onBackToHome={() => setPublicView('landing')}
         onSuccess={handleAuthSuccess}
       />
     );

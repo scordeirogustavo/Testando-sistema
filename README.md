@@ -9,6 +9,14 @@ Sistema web completo de gestão de manutenção industrial voltado para fábrica
 
 ---
 
+## Página Inicial Comercial e Login
+
+Quem acessa sem estar logado vê a **página inicial comercial** (`src/frontend/components/LandingPage.tsx`): apresentação do produto para fábricas, funcionalidades, como funciona, planos (sem preços fixos — proposta sob consulta), perguntas frequentes e formulário **Solicitar demonstração**. A página pública não menciona a operação interna da plataforma nem empresas de demonstração.
+
+- O botão **Entrar** leva à tela de login limpa (marca, e-mail, senha), com link para voltar à página inicial. Primeiro acesso, ativação por convite e tela de conta bloqueada continuam funcionando; contas de acesso rápido só aparecem com `DEMO_MODE=true`.
+- O formulário de demonstração monta um e-mail para o endereço configurado em `VITE_CONTACT_EMAIL` (variável de build do Vite — defina antes de `npm run build`). Sem essa configuração, ele avisa que o canal ainda não foi configurado, sem exibir contato fictício.
+- Usuário já autenticado não passa pela página comercial: dono cai no Painel do Dono e cliente cai no ERP da própria empresa, como antes.
+
 ## Ambiente 1 — Painel do Dono do Programa
 
 Ao entrar com a conta do dono (`dono@manutpro.com.br`), o usuário cai diretamente no **Painel do Dono**:
@@ -80,6 +88,7 @@ Veja `.env.example`. Obrigatórias em produção:
 - `SESSION_SECRET`: segredo aleatório com pelo menos 32 caracteres. Sem ele, o servidor de produção não inicia.
 - `DEMO_MODE=false`: em produção. `true` só para demonstração com dados fictícios; o servidor recusa `DEMO_MODE=true` com `NODE_ENV=production`.
 - `NODE_ENV=production`, `PORT` e `APP_URL` conforme a hospedagem.
+- `VITE_CONTACT_EMAIL` (opcional, build): e-mail comercial que recebe as solicitações de demonstração da página inicial.
 
 ## Rodar e Testar
 
