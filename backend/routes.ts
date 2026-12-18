@@ -18,7 +18,8 @@ import {
   round2,
   validateWorkOrderCompletion,
 } from './calculations.ts';
-import { appendAudit, getDb, nextId, saveDb } from './db.ts';
+import { appendAudit, flushDb, getDb, nextId, saveDb } from './db.ts';
+import { dateOnlyInSaoPaulo, isDemoMode, nowInSaoPaulo, validateStrongPassword } from './config.ts';
 import {
   applyInvoicePayment,
   computeOwnerBusinessMetrics,
@@ -79,7 +80,22 @@ import type {
   WorkOrderStatus,
 } from './types.ts';
 
-const CHECK_REFERENCE_DATE = new Date('2026-12-17T12:00:00Z');
+// Login rate limit: 5 failures per e-mail lock further attempts for 15 minutes.
+const loginFailures = new Map<string, { count: number; lockedUntil: number }>();
+export function resetLoginRateLimitForTests(): void { loginFailures.clear(); }
+function loginLockedFor(email: string): number {
+  const entry = loginFailures.get(email);
+  if (!entry) return 0;
+  const remaining = entry.lockedUntil - Date.now();
+  if (remaining <= 0 && entry.lockedUntil > 0) { loginFailures.delete(email); return 0; }
+  return remaining;
+}
+function recordLoginFailure(email: string): void {
+  const entry = loginFailures.get(email) ?? { count: 0, lockedUntil: 0 };
+  entry.count += 1;
+  if (entry.count >= 5) entry.lockedUntil = Date.now() + 15 * 60 * 1000;
+  loginFailures.set(email, entry);
+}
 
 function getAppUrl(req: express.Request): string {
   if (process.env.APP_URL?.trim()) return process.env.APP_URL.trim().replace(/\/$/, '');
@@ -91,7 +107,7 @@ function getAppUrl(req: express.Request): string {
 function getTenantId(req: AuthedRequest): number {
   const user = req.auth!.user;
   if (user.isSuperAdmin) {
-    const hdr = req.headers['x-company-id'] ?? req.query.companyId;
+    const hdr = req.headers['x-company-id'];
     if (hdr !== undefined && hdr !== '') {
       const parsed = Number(hdr);
       if (Number.isFinite(parsed) && parsed > 0) return parsed;
@@ -108,7 +124,7 @@ function getOverdueSummary(db: DatabaseState, companyId: number) {
       inv.companyId === companyId &&
       inv.status !== 'paga' &&
       inv.status !== 'cancelada' &&
-      inv.dueDate < CHECK_REFERENCE_DATE.toISOString().slice(0, 10),
+      inv.dueDate < dateOnlyInSaoPaulo(),
   );
   const amount = round2(overdue.reduce((sum, i) => sum + Math.max(0, i.amount - i.paidAmount), 0));
   return { count: overdue.length, amount };
@@ -144,7 +160,7 @@ function getVisibleNotifications(
       canUserReceiveNotification(n, auth.user, auth.effectiveProfile.slug, {
         simulatedRole,
         activeCompanyId,
-        referenceDate: CHECK_REFERENCE_DATE,
+        referenceDate: nowInSaoPaulo(),
       }),
     )
     .sort(
@@ -167,19 +183,19 @@ function getOwnerNotifications(db: DatabaseState, userId: number) {
 
 function getActiveAssets(db: DatabaseState, companyId?: number) {
   return db.assets.filter(
-    (a) => !a.deletedAt && (companyId === undefined || (a.companyId ?? 1) === companyId),
+    (a) => !a.deletedAt && (companyId === undefined || a.companyId === companyId),
   );
 }
 
 function getActiveOrders(db: DatabaseState, companyId?: number) {
   return db.workOrders.filter(
-    (w) => !w.deletedAt && (companyId === undefined || (w.companyId ?? 1) === companyId),
+    (w) => !w.deletedAt && (companyId === undefined || w.companyId === companyId),
   );
 }
 
 function getActiveParts(db: DatabaseState, companyId?: number) {
   return db.parts.filter(
-    (p) => !p.deletedAt && (companyId === undefined || (p.companyId ?? 1) === companyId),
+    (p) => !p.deletedAt && (companyId === undefined || p.companyId === companyId),
   );
 }
 
@@ -205,6 +221,25 @@ function syncAbcClasses(db: DatabaseState) {
 export function createApiRouter(): express.Router {
   const router = express.Router();
 
+  // Durability: a mutation is only acknowledged after PostgreSQL commits.
+  router.use((_req, res, next) => {
+    const originalJson = res.json.bind(res);
+    let sent = false;
+    res.json = ((body: unknown) => {
+      if (sent) return res;
+      sent = true;
+      void flushDb()
+        .then(() => originalJson(body))
+        .catch((error: unknown) => {
+          console.error('Falha ao persistir no PostgreSQL:', error);
+          res.statusCode = 500;
+          originalJson({ error: 'Falha ao salvar no banco de dados. Tente novamente.' });
+        });
+      return res;
+    }) as typeof res.json;
+    next();
+  });
+
   const authMiddleware = createAuthMiddleware(
     (id) => getDb().users.find((u) => u.id === id),
     (id) => getDb().profiles.find((p) => p.id === id),
@@ -217,8 +252,8 @@ export function createApiRouter(): express.Router {
   // =========================================================================
   router.get('/auth/status', (_req, res) => {
     const db = getDb();
-    syncInvoicesAndOverdueStatus(db, CHECK_REFERENCE_DATE);
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+    syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
+    const demoMode = isDemoMode();
     const owner = db.users.find((u) => !u.deletedAt && u.isSuperAdmin && u.active);
     const companyMap = new Map(db.companies.filter((c) => !c.deletedAt).map((c) => [c.id, c]));
 
@@ -233,7 +268,7 @@ export function createApiRouter(): express.Router {
       isSuperAdmin: boolean;
     }> = [];
 
-    if (owner) {
+    if (demoMode && owner) {
       const prof = db.profiles.find((p) => p.id === owner.profileId);
       demoAccounts.push({
         email: owner.email,
@@ -247,7 +282,7 @@ export function createApiRouter(): express.Router {
       });
     }
 
-    const clientUsers = db.users.filter((u) => !u.deletedAt && u.active && !u.isSuperAdmin && u.companyId > 0);
+    const clientUsers = demoMode ? db.users.filter((u) => !u.deletedAt && u.active && u.isDemo && !u.isSuperAdmin && u.companyId > 0) : [];
     for (const u of clientUsers) {
       const comp = companyMap.get(u.companyId);
       if (!comp) continue;
@@ -270,54 +305,49 @@ export function createApiRouter(): express.Router {
     }
 
     res.json({
-      needsAdminSetup: !envPasscode && !db.adminClaimed,
-      adminEmail: owner?.email || 'dono@manutpro.com.br',
-      demoAccounts,
+      needsAdminSetup: !db.adminClaimed,
+      demoMode,
+      adminEmail: demoMode || !db.adminClaimed ? owner?.email || '' : '',
+      demoAccounts: demoMode ? demoAccounts : [],
     });
   });
 
   router.post('/auth/bootstrap', (req, res) => {
     const db = getDb();
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
-    if (envPasscode || db.adminClaimed) {
+    if (db.adminClaimed) {
       res.status(403).json({
         error: 'A senha inicial de administrador já foi configurada.',
       });
       return;
     }
 
-    const { name, email, password, syncDemoUsers = true } = req.body as {
+    const { name, email, password, syncDemoUsers = false } = req.body as {
       name?: string;
       email?: string;
       password?: string;
       syncDemoUsers?: boolean;
     };
 
-    if (!password || password.trim().length < 6) {
-      res.status(400).json({
-        error: 'A senha inicial deve possuir pelo menos 6 caracteres.',
-      });
+    const passwordError = !password ? 'Informe a senha inicial.' : validateStrongPassword(password);
+    if (passwordError) {
+      res.status(400).json({ error: passwordError });
       return;
     }
 
-    const ownerUser =
-      db.users.find((u) => u.isSuperAdmin && !u.deletedAt) ||
-      db.users.find((u) => u.profileId === 1 && !u.deletedAt);
+    const ownerUser = db.users.find((u) => u.isSuperAdmin && !u.deletedAt);
     if (!ownerUser) {
       res.status(500).json({ error: 'Conta do dono do sistema não encontrada.' });
       return;
     }
 
-    const passwordHash = hashPassword(password.trim());
+    const passwordHash = hashPassword(password!);
     if (name?.trim()) ownerUser.name = name.trim();
     if (email?.trim()) ownerUser.email = email.trim().toLowerCase();
     ownerUser.passwordHash = passwordHash;
 
-    if (syncDemoUsers) {
+    if (isDemoMode() && syncDemoUsers) {
       for (const u of db.users) {
-        if (!u.passwordHash) {
-          u.passwordHash = hashPassword(password.trim());
-        }
+        if (u.isDemo && !u.passwordHash) u.passwordHash = hashPassword(password!);
       }
     }
 
@@ -354,7 +384,7 @@ export function createApiRouter(): express.Router {
 
   router.post('/auth/login', (req, res) => {
     const db = getDb();
-    const billingSync = syncInvoicesAndOverdueStatus(db, CHECK_REFERENCE_DATE);
+    const billingSync = syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
     if (billingSync.updatedInvoices > 0 || billingSync.statusChanges > 0 || billingSync.newNotifications > 0) {
       saveDb();
     }
@@ -366,29 +396,29 @@ export function createApiRouter(): express.Router {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+    const lockedMs = loginLockedFor(normalizedEmail);
+    if (lockedMs > 0) {
+      res.status(429).json({ error: 'Muitas tentativas de login. Aguarde 15 minutos e tente novamente.' });
+      return;
+    }
     const user = db.users.find(
       (u) => !u.deletedAt && u.email.toLowerCase() === normalizedEmail,
     );
 
-    if (!user || !user.active) {
+    if (!user || !user.active || (!isDemoMode() && user.isDemo)) {
+      recordLoginFailure(normalizedEmail);
       res.status(401).json({ error: 'E-mail ou senha inválidos.' });
       return;
     }
 
     const profile = db.profiles.find((p) => p.id === user.profileId)!;
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
-
-    let valid = false;
-    if (user.isSuperAdmin && envPasscode) {
-      valid = password === envPasscode;
-    } else if (user.passwordHash) {
-      valid = verifyPassword(password, user.passwordHash);
-    }
-
+    const valid = Boolean(user.passwordHash) && verifyPassword(password, user.passwordHash);
     if (!valid) {
+      recordLoginFailure(normalizedEmail);
       res.status(401).json({ error: 'E-mail ou senha inválidos.' });
       return;
     }
+    loginFailures.delete(normalizedEmail);
 
     const company = user.companyId > 0 ? db.companies.find((c) => c.id === user.companyId) : undefined;
     if (
@@ -472,8 +502,9 @@ export function createApiRouter(): express.Router {
   router.post('/auth/setup-password', (req, res) => {
     const db = getDb();
     const { token: rawToken, password } = req.body as { token?: string; password?: string };
-    if (!rawToken?.trim() || !password || password.trim().length < 6) {
-      res.status(400).json({ error: 'Informe um token válido e senha com no mínimo 6 caracteres.' });
+    const setupPasswordError = !password ? 'Informe a senha.' : validateStrongPassword(password);
+    if (!rawToken?.trim() || setupPasswordError) {
+      res.status(400).json({ error: setupPasswordError || 'Informe um token válido.' });
       return;
     }
     const tokenHash = hashInviteToken(rawToken.trim());
@@ -488,7 +519,7 @@ export function createApiRouter(): express.Router {
       res.status(404).json({ error: 'Usuário ou empresa não encontrado.' });
       return;
     }
-    user.passwordHash = hashPassword(password.trim());
+    user.passwordHash = hashPassword(password!);
     user.active = true;
     invite.usedAt = new Date().toISOString();
 
@@ -513,8 +544,8 @@ export function createApiRouter(): express.Router {
 
   router.get('/auth/me', authMiddleware, (req: AuthedRequest, res) => {
     const db = getDb();
-    const billingSync = syncInvoicesAndOverdueStatus(db, CHECK_REFERENCE_DATE);
-    const notifAdded = syncAutomaticNotifications(db, CHECK_REFERENCE_DATE);
+    const billingSync = syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
+    const notifAdded = syncAutomaticNotifications(db, nowInSaoPaulo());
     if (billingSync.updatedInvoices > 0 || billingSync.statusChanges > 0 || billingSync.newNotifications > 0 || notifAdded > 0) {
       saveDb();
     }
@@ -592,8 +623,8 @@ export function createApiRouter(): express.Router {
   // =========================================================================
   router.get('/notifications', (req: AuthedRequest, res) => {
     const db = getDb();
-    const billingSync = syncInvoicesAndOverdueStatus(db, CHECK_REFERENCE_DATE);
-    const notifAdded = syncAutomaticNotifications(db, CHECK_REFERENCE_DATE);
+    const billingSync = syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
+    const notifAdded = syncAutomaticNotifications(db, nowInSaoPaulo());
     if (billingSync.updatedInvoices > 0 || billingSync.statusChanges > 0 || billingSync.newNotifications > 0 || notifAdded > 0) {
       saveDb();
     }
@@ -640,7 +671,7 @@ export function createApiRouter(): express.Router {
         canUserReceiveNotification(n, user, effectiveProfile.slug, {
           simulatedRole,
           activeCompanyId,
-          referenceDate: CHECK_REFERENCE_DATE,
+          referenceDate: nowInSaoPaulo(),
         })
       ) {
         if (!Array.isArray(n.readByUserIds)) n.readByUserIds = [];
@@ -667,7 +698,7 @@ export function createApiRouter(): express.Router {
       !canUserReceiveNotification(notif, user, effectiveProfile.slug, {
         simulatedRole,
         activeCompanyId,
-        referenceDate: CHECK_REFERENCE_DATE,
+        referenceDate: nowInSaoPaulo(),
       })
     ) {
       res.status(404).json({ error: 'Notificação não encontrada.' });
@@ -728,18 +759,18 @@ export function createApiRouter(): express.Router {
 
     if (decision === 'juntas') {
       const plans = db.preventivePlans.filter(
-        (p) => !p.deletedAt && (p.companyId ?? 1) === companyId && notif.mergeData!.planIds.includes(p.id),
+        (p) => !p.deletedAt && p.companyId === companyId && notif.mergeData!.planIds.includes(p.id),
       );
       if (plans.length === 0) {
         res.status(400).json({ error: 'Planos preventivos vinculados não encontrados.' });
         return;
       }
 
-      const asset = db.assets.find((a) => a.id === notif.mergeData!.assetId && (a.companyId ?? 1) === companyId);
+      const asset = db.assets.find((a) => a.id === notif.mergeData!.assetId && a.companyId === companyId);
       const woId = nextId(db.workOrders);
       const woCode = `OS-${String(woId).padStart(4, '0')}`;
       const responsibleId = plans.find((p) => p.responsibleId)?.responsibleId ?? null;
-      const tech = db.technicians.find((t) => t.id === responsibleId && (t.companyId ?? 1) === companyId);
+      const tech = db.technicians.find((t) => t.id === responsibleId && t.companyId === companyId);
       const targetDate = notif.mergeData.suggestedDate.slice(0, 10);
 
       createdOrder = {
@@ -780,6 +811,7 @@ export function createApiRouter(): express.Router {
         for (const task of plan.tasks) {
           db.workOrderChecklistItems.push({
             id: checkId++,
+            companyId,
             workOrderId: woId,
             label: `[${plan.code}] ${task}`,
             checked: false,
@@ -976,12 +1008,12 @@ export function createApiRouter(): express.Router {
   // =========================================================================
   router.get('/owner/dashboard', requireSuperAdmin, (req: AuthedRequest, res) => {
     const db = getDb();
-    const billingSync = syncInvoicesAndOverdueStatus(db, CHECK_REFERENCE_DATE);
+    const billingSync = syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
     if (billingSync.updatedInvoices > 0 || billingSync.statusChanges > 0 || billingSync.newNotifications > 0) {
       saveDb();
     }
-    const metrics = computeOwnerBusinessMetrics(db, CHECK_REFERENCE_DATE);
-    const refMid = new Date(`${CHECK_REFERENCE_DATE.toISOString().slice(0, 10)}T12:00:00Z`).getTime();
+    const metrics = computeOwnerBusinessMetrics(db, nowInSaoPaulo());
+    const refMid = new Date(`${dateOnlyInSaoPaulo()}T12:00:00Z`).getTime();
 
     const expiringTrials = db.companies
       .filter((c) => !c.deletedAt && c.status === 'em_teste' && c.trialEndsAt)
@@ -1046,7 +1078,7 @@ export function createApiRouter(): express.Router {
       db.platformSettings.invoiceDueAlertDays = Math.max(1, Math.min(30, Math.trunc(Number(invoiceDueAlertDays))));
     }
 
-    const syncResult = syncInvoicesAndOverdueStatus(db, CHECK_REFERENCE_DATE);
+    const syncResult = syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
     appendAudit(
       req.auth!.user,
       'platform_settings',
@@ -1063,7 +1095,7 @@ export function createApiRouter(): express.Router {
 
   router.get('/owner/notifications', requireSuperAdmin, (req: AuthedRequest, res) => {
     const db = getDb();
-    const billingSync = syncInvoicesAndOverdueStatus(db, CHECK_REFERENCE_DATE);
+    const billingSync = syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
     if (billingSync.updatedInvoices > 0 || billingSync.statusChanges > 0 || billingSync.newNotifications > 0) {
       saveDb();
     }
@@ -1113,7 +1145,7 @@ export function createApiRouter(): express.Router {
 
   router.get('/owner/invoices', requireSuperAdmin, (req: AuthedRequest, res) => {
     const db = getDb();
-    const billingSync = syncInvoicesAndOverdueStatus(db, CHECK_REFERENCE_DATE);
+    const billingSync = syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
     if (billingSync.updatedInvoices > 0 || billingSync.statusChanges > 0 || billingSync.newNotifications > 0) {
       saveDb();
     }
@@ -1150,7 +1182,7 @@ export function createApiRouter(): express.Router {
   router.post('/owner/invoices/generate-next', requireSuperAdmin, (req: AuthedRequest, res) => {
     const db = getDb();
     const { companyId, referenceMonth } = req.body as { companyId?: number; referenceMonth?: string };
-    const defaultNext = getNextMonthRef(CHECK_REFERENCE_DATE.toISOString().slice(0, 7));
+    const defaultNext = getNextMonthRef(dateOnlyInSaoPaulo().slice(0, 7));
     const targetMonth = referenceMonth && /^\d{4}-\d{2}$/.test(referenceMonth) ? referenceMonth : defaultNext;
 
     const targets = db.companies.filter(
@@ -1218,13 +1250,13 @@ export function createApiRouter(): express.Router {
     applyInvoicePayment(invoice, {
       paidAmount: amountToApply,
       paymentMethod: method,
-      paidAt: paidAt || CHECK_REFERENCE_DATE.toISOString().slice(0, 10),
+      paidAt: paidAt || dateOnlyInSaoPaulo(),
       notes,
     });
 
     const company = db.companies.find((c) => c.id === invoice.companyId && !c.deletedAt);
     const prevCompanyStatus = company?.status;
-    syncInvoicesAndOverdueStatus(db, CHECK_REFERENCE_DATE);
+    syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
 
     appendAudit(
       req.auth!.user,
@@ -1253,7 +1285,7 @@ export function createApiRouter(): express.Router {
       return;
     }
     invoice.status = 'cancelada';
-    syncInvoicesAndOverdueStatus(db, CHECK_REFERENCE_DATE);
+    syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
     appendAudit(
       req.auth!.user,
       'invoices',
@@ -1399,16 +1431,16 @@ export function createApiRouter(): express.Router {
 
   router.get('/companies', requireSuperAdmin, (_req, res) => {
     const db = getDb();
-    syncInvoicesAndOverdueStatus(db, CHECK_REFERENCE_DATE);
-    const refMs = new Date(`${CHECK_REFERENCE_DATE.toISOString().slice(0, 10)}T12:00:00Z`).getTime();
+    syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
+    const refMs = new Date(`${dateOnlyInSaoPaulo()}T12:00:00Z`).getTime();
     const companies = db.companies
       .filter((c) => !c.deletedAt)
       .map((c) => {
         const usersCount = db.users.filter((u) => !u.deletedAt && u.companyId === c.id).length;
         const equipmentCount = db.assets.filter(
-          (a) => !a.deletedAt && (a.companyId ?? 1) === c.id && a.hierarchyLevel === 'maquina',
+          (a) => !a.deletedAt && a.companyId === c.id && a.hierarchyLevel === 'maquina',
         ).length;
-        const ordersCount = db.workOrders.filter((w) => !w.deletedAt && (w.companyId ?? 1) === c.id).length;
+        const ordersCount = db.workOrders.filter((w) => !w.deletedAt && w.companyId === c.id).length;
         const expMs = new Date(`${c.subscriptionExpiresAt.slice(0, 10)}T12:00:00Z`).getTime();
         const daysToExpire = Math.round((expMs - refMs) / 86400000);
         const overdue = getOverdueSummary(db, c.id);
@@ -1449,7 +1481,7 @@ export function createApiRouter(): express.Router {
 
     const plan = db.subscriptionPlans.find((p) => p.id === Number(body.planId)) || db.subscriptionPlans[0];
     const id = nextId(db.companies);
-    const todayDate = new Date(CHECK_REFERENCE_DATE);
+    const todayDate = new Date(nowInSaoPaulo());
     const today = todayDate.toISOString().slice(0, 10);
     const trialDays = Math.max(0, Math.trunc(Number(body.trialDays ?? 14)));
     const status: CompanyStatus = (body.status as CompanyStatus) || (trialDays > 0 ? 'em_teste' : 'ativa');
@@ -1662,11 +1694,11 @@ export function createApiRouter(): express.Router {
       onboardingCompleted: company.onboardingCompleted,
       onboardingStep: company.onboardingStep,
       counts: {
-        areas: db.areas.filter((a) => !a.deletedAt && (a.companyId ?? 1) === companyId).length,
+        areas: db.areas.filter((a) => !a.deletedAt && a.companyId === companyId).length,
         equipmentTypes: db.equipmentTypes.filter((t) => !t.deletedAt && t.companyId === companyId).length,
-        assets: db.assets.filter((a) => !a.deletedAt && (a.companyId ?? 1) === companyId && a.hierarchyLevel === 'maquina').length,
-        technicians: db.technicians.filter((t) => !t.deletedAt && (t.companyId ?? 1) === companyId).length,
-        preventivePlans: db.preventivePlans.filter((p) => !p.deletedAt && (p.companyId ?? 1) === companyId).length,
+        assets: db.assets.filter((a) => !a.deletedAt && a.companyId === companyId && a.hierarchyLevel === 'maquina').length,
+        technicians: db.technicians.filter((t) => !t.deletedAt && t.companyId === companyId).length,
+        preventivePlans: db.preventivePlans.filter((p) => !p.deletedAt && p.companyId === companyId).length,
       },
     });
   });
@@ -1697,12 +1729,12 @@ export function createApiRouter(): express.Router {
       const db = getDb();
       const companyId = getTenantId(req);
       const company = db.companies.find((c) => c.id === companyId);
-      const now = CHECK_REFERENCE_DATE;
+      const now = nowInSaoPaulo();
       const assets = getActiveAssets(db, companyId);
       const orders = getActiveOrders(db, companyId);
       const parts = getActiveParts(db, companyId);
       const plans = db.preventivePlans.filter(
-        (p) => !p.deletedAt && p.active && (p.companyId ?? 1) === companyId,
+        (p) => !p.deletedAt && p.active && p.companyId === companyId,
       );
 
       const openOrders = orders.filter(
@@ -1810,7 +1842,7 @@ export function createApiRouter(): express.Router {
 
       // Custo por área
       const costByArea = db.areas
-        .filter((a) => !a.deletedAt && (a.companyId ?? 1) === companyId)
+        .filter((a) => !a.deletedAt && a.companyId === companyId)
         .map((area) => {
           const areaAssetIds = new Set(
             assets.filter((as) => as.areaId === area.id).map((as) => as.id),
@@ -1933,7 +1965,7 @@ export function createApiRouter(): express.Router {
       thirtyDaysAhead.setUTCDate(thirtyDaysAhead.getUTCDate() + 30);
       const companyTechIds = new Set(
         db.technicians
-          .filter((t) => !t.deletedAt && (t.companyId ?? 1) === companyId)
+          .filter((t) => !t.deletedAt && t.companyId === companyId)
           .map((t) => t.id),
       );
       const expiringCertifications = db.technicianCertifications
@@ -1945,7 +1977,7 @@ export function createApiRouter(): express.Router {
         )
         .map((c) => {
           const tech = db.technicians.find(
-            (t) => t.id === c.technicianId && (t.companyId ?? 1) === companyId,
+            (t) => t.id === c.technicianId && t.companyId === companyId,
           );
           return {
             id: c.id,
@@ -2018,7 +2050,7 @@ export function createApiRouter(): express.Router {
       .map((t) => ({
         ...t,
         assetsCount: db.assets.filter(
-          (a) => !a.deletedAt && (a.companyId ?? 1) === companyId && a.equipmentTypeId === t.id,
+          (a) => !a.deletedAt && a.companyId === companyId && a.equipmentTypeId === t.id,
         ).length,
       }));
     res.json({ equipmentTypes: list });
@@ -2142,8 +2174,8 @@ export function createApiRouter(): express.Router {
     res.json({
       assets: enriched,
       equipmentTypes: eqTypes,
-      areas: db.areas.filter((a) => !a.deletedAt && (a.companyId ?? 1) === companyId),
-      costCenters: db.costCenters.filter((c) => !c.deletedAt && (c.companyId ?? 1) === companyId),
+      areas: db.areas.filter((a) => !a.deletedAt && a.companyId === companyId),
+      costCenters: db.costCenters.filter((c) => !c.deletedAt && c.companyId === companyId),
       users: db.users.filter((u) => !u.deletedAt && u.companyId === companyId).map((u) => sanitizeUser(u)),
     });
   });
@@ -2152,19 +2184,19 @@ export function createApiRouter(): express.Router {
     const db = getDb();
     const companyId = getTenantId(req);
     const id = Number(req.params.id);
-    const asset = db.assets.find((a) => a.id === id && !a.deletedAt && (a.companyId ?? 1) === companyId);
+    const asset = db.assets.find((a) => a.id === id && !a.deletedAt && a.companyId === companyId);
     if (!asset) {
       res.status(404).json({ error: 'Equipamento não encontrado.' });
       return;
     }
 
     const orders = getActiveOrders(db, companyId).filter((w) => w.assetId === id);
-    const plans = db.preventivePlans.filter((p) => !p.deletedAt && (p.companyId ?? 1) === companyId && p.assetId === id);
+    const plans = db.preventivePlans.filter((p) => !p.deletedAt && p.companyId === companyId && p.assetId === id);
     const docs = db.assetDocuments.filter((d) => !d.deletedAt && d.assetId === id);
     const spareLinks = db.assetSpareParts
       .filter((sp) => sp.assetId === id)
       .map((sp) => {
-        const part = db.parts.find((p) => p.id === sp.partId && !p.deletedAt && (p.companyId ?? 1) === companyId);
+        const part = db.parts.find((p) => p.id === sp.partId && !p.deletedAt && p.companyId === companyId);
         return part ? { ...sp, part } : null;
       })
       .filter(Boolean);
@@ -2179,7 +2211,7 @@ export function createApiRouter(): express.Router {
       orders,
       plans,
       Math.max(200, asset.operatingHours || 500),
-      CHECK_REFERENCE_DATE,
+      nowInSaoPaulo(),
     );
 
     const totalCost = round2(orders.reduce((s, w) => s + w.totalCost, 0));
@@ -2233,7 +2265,7 @@ export function createApiRouter(): express.Router {
     const level = body.hierarchyLevel || 'maquina';
     if (level === 'maquina' && plan) {
       const currentCount = db.assets.filter(
-        (a) => !a.deletedAt && (a.companyId ?? 1) === companyId && a.hierarchyLevel === 'maquina',
+        (a) => !a.deletedAt && a.companyId === companyId && a.hierarchyLevel === 'maquina',
       ).length;
       if (currentCount >= plan.maxEquipment) {
         res.status(403).json({
@@ -2244,7 +2276,7 @@ export function createApiRouter(): express.Router {
     }
 
     const duplicate = db.assets.find(
-      (a) => !a.deletedAt && (a.companyId ?? 1) === companyId && a.tag.toUpperCase() === body.tag!.trim().toUpperCase(),
+      (a) => !a.deletedAt && a.companyId === companyId && a.tag.toUpperCase() === body.tag!.trim().toUpperCase(),
     );
     if (duplicate) {
       res.status(400).json({ error: `Já existe um equipamento ativo com a TAG ${duplicate.tag}.` });
@@ -2287,7 +2319,7 @@ export function createApiRouter(): express.Router {
         (t) => t.id === created.equipmentTypeId && !t.deletedAt && t.companyId === companyId,
       );
       if (eqType && Array.isArray(eqType.defaultPlans)) {
-        const todayStr = CHECK_REFERENCE_DATE.toISOString().slice(0, 10);
+        const todayStr = dateOnlyInSaoPaulo();
         for (const tpl of eqType.defaultPlans) {
           const pId = nextId(db.preventivePlans);
           const pCode = `PREV-${String(pId).padStart(3, '0')}`;
@@ -2337,7 +2369,7 @@ export function createApiRouter(): express.Router {
     const db = getDb();
     const companyId = getTenantId(req);
     const id = Number(req.params.id);
-    const asset = db.assets.find((a) => a.id === id && !a.deletedAt && (a.companyId ?? 1) === companyId);
+    const asset = db.assets.find((a) => a.id === id && !a.deletedAt && a.companyId === companyId);
     if (!asset) {
       res.status(404).json({ error: 'Equipamento não encontrado.' });
       return;
@@ -2372,7 +2404,7 @@ export function createApiRouter(): express.Router {
     const db = getDb();
     const companyId = getTenantId(req);
     const id = Number(req.params.id);
-    const asset = db.assets.find((a) => a.id === id && !a.deletedAt && (a.companyId ?? 1) === companyId);
+    const asset = db.assets.find((a) => a.id === id && !a.deletedAt && a.companyId === companyId);
     if (!asset) {
       res.status(404).json({ error: 'Equipamento não encontrado.' });
       return;
@@ -2395,8 +2427,13 @@ export function createApiRouter(): express.Router {
       res.status(400).json({ error: 'Título do documento é obrigatório.' });
       return;
     }
+    if (!db.assets.some((a) => a.id === assetId && !a.deletedAt && a.companyId === getTenantId(req))) {
+      res.status(404).json({ error: 'Equipamento não encontrado nesta empresa.' });
+      return;
+    }
     const doc = {
       id: nextId(db.assetDocuments),
+      companyId: getTenantId(req),
       assetId,
       title: title.trim(),
       docType: docType || 'manual',
@@ -2418,7 +2455,15 @@ export function createApiRouter(): express.Router {
       res.status(400).json({ error: 'Selecione uma peça para vincular.' });
       return;
     }
-    const exists = db.assetSpareParts.find((sp) => sp.assetId === assetId && sp.partId === Number(partId));
+    const tenantId = getTenantId(req);
+    if (
+      !db.assets.some((a) => a.id === assetId && !a.deletedAt && a.companyId === tenantId) ||
+      !db.parts.some((part) => part.id === Number(partId) && !part.deletedAt && part.companyId === tenantId)
+    ) {
+      res.status(404).json({ error: 'Equipamento ou peça não encontrado nesta empresa.' });
+      return;
+    }
+    const exists = db.assetSpareParts.find((sp) => sp.companyId === tenantId && sp.assetId === assetId && sp.partId === Number(partId));
     if (exists) {
       exists.standardQty = Number(standardQty || 1);
       saveDb();
@@ -2427,6 +2472,7 @@ export function createApiRouter(): express.Router {
     }
     const link = {
       id: nextId(db.assetSpareParts),
+      companyId: tenantId,
       assetId,
       partId: Number(partId),
       standardQty: Number(standardQty || 1),
@@ -2445,7 +2491,7 @@ export function createApiRouter(): express.Router {
     const companyId = getTenantId(req);
     const assets = getActiveAssets(db, companyId);
     const list = db.serviceRequests
-      .filter((r) => !r.deletedAt && (r.companyId ?? 1) === companyId)
+      .filter((r) => !r.deletedAt && r.companyId === companyId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((r) => {
         const asset = assets.find((a) => a.id === r.assetId);
@@ -2495,7 +2541,7 @@ export function createApiRouter(): express.Router {
     };
     db.serviceRequests.push(created);
 
-    const asset = db.assets.find((a) => a.id === Number(assetId));
+    const asset = db.assets.find((a) => a.id === Number(assetId) && a.companyId === getTenantId(req));
     emitServiceRequestCreatedNotification(db, created, asset, req.auth!.user.name);
 
     appendAudit(req.auth!.user, 'service_requests', id, 'create', `Solicitação ${code} aberta`, null, created);
@@ -2506,7 +2552,7 @@ export function createApiRouter(): express.Router {
   router.patch('/requests/:id/status', requirePermission('solicitacoes', 'approve'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const reqItem = db.serviceRequests.find((r) => r.id === id && !r.deletedAt);
+    const reqItem = db.serviceRequests.find((r) => r.id === id && !r.deletedAt && r.companyId === getTenantId(req));
     if (!reqItem) {
       res.status(404).json({ error: 'Solicitação não encontrada.' });
       return;
@@ -2545,7 +2591,7 @@ export function createApiRouter(): express.Router {
       due.setUTCDate(due.getUTCDate() + (reqItem.urgency === 'critica' ? 1 : 3));
       createdOrder = {
         id: woId,
-        companyId: reqItem.companyId ?? req.auth!.user.companyId ?? 1,
+        companyId: reqItem.companyId ?? getTenantId(req),
         code: woCode,
         assetId: reqItem.assetId,
         requestId: reqItem.id,
@@ -2576,9 +2622,9 @@ export function createApiRouter(): express.Router {
       db.workOrders.push(createdOrder);
       reqItem.workOrderId = woId;
       db.workOrderChecklistItems.push(
-        { id: nextId(db.workOrderChecklistItems), workOrderId: woId, label: 'Bloqueio e etiquetagem LOTO executados', checked: false, evidencePhotoUrl: '', sortOrder: 1 },
-        { id: nextId(db.workOrderChecklistItems) + 1, workOrderId: woId, label: 'Diagnóstico, reparo e limpeza concluídos', checked: false, evidencePhotoUrl: '', sortOrder: 2 },
-        { id: nextId(db.workOrderChecklistItems) + 2, workOrderId: woId, label: 'Teste operacional com produção aprovado', checked: false, evidencePhotoUrl: '', sortOrder: 3 },
+        { id: nextId(db.workOrderChecklistItems), companyId: getTenantId(req), workOrderId: woId, label: 'Bloqueio e etiquetagem LOTO executados', checked: false, evidencePhotoUrl: '', sortOrder: 1 },
+        { id: nextId(db.workOrderChecklistItems) + 1, companyId: getTenantId(req), workOrderId: woId, label: 'Diagnóstico, reparo e limpeza concluídos', checked: false, evidencePhotoUrl: '', sortOrder: 2 },
+        { id: nextId(db.workOrderChecklistItems) + 2, companyId: getTenantId(req), workOrderId: woId, label: 'Teste operacional com produção aprovado', checked: false, evidencePhotoUrl: '', sortOrder: 3 },
       );
     }
 
@@ -2591,7 +2637,7 @@ export function createApiRouter(): express.Router {
 
     const asset = db.assets.find((a) => a.id === reqItem.assetId);
     addNotificationIfUnique(db, {
-      companyId: reqItem.companyId ?? req.auth!.user.companyId ?? 1,
+      companyId: reqItem.companyId ?? getTenantId(req),
       type: 'nova_solicitacao',
       severity: status === 'rejeitada' ? 'warning' : 'info',
       title: `Solicitação ${reqItem.code} atualizada`,
@@ -2626,7 +2672,7 @@ export function createApiRouter(): express.Router {
   router.delete('/requests/:id', requirePermission('solicitacoes', 'delete'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const reqItem = db.serviceRequests.find((r) => r.id === id && !r.deletedAt);
+    const reqItem = db.serviceRequests.find((r) => r.id === id && !r.deletedAt && r.companyId === getTenantId(req));
     if (!reqItem) {
       res.status(404).json({ error: 'Solicitação não encontrada.' });
       return;
@@ -2709,10 +2755,10 @@ export function createApiRouter(): express.Router {
 
     res.json({
       workOrders: list,
-      technicians: db.technicians.filter((t) => !t.deletedAt && t.active && (t.companyId ?? 1) === companyId),
-      specialties: db.specialties.filter((s) => !s.deletedAt && (s.companyId ?? 1) === companyId),
-      failureTypes: db.failureTypes.filter((f) => !f.deletedAt && (f.companyId ?? 1) === companyId),
-      failureCauses: db.failureCauses.filter((f) => !f.deletedAt && (f.companyId ?? 1) === companyId),
+      technicians: db.technicians.filter((t) => !t.deletedAt && t.active && t.companyId === companyId),
+      specialties: db.specialties.filter((s) => !s.deletedAt && s.companyId === companyId),
+      failureTypes: db.failureTypes.filter((f) => !f.deletedAt && f.companyId === companyId),
+      failureCauses: db.failureCauses.filter((f) => !f.deletedAt && f.companyId === companyId),
     });
   });
 
@@ -2765,9 +2811,9 @@ export function createApiRouter(): express.Router {
 
     const baseCheckId = nextId(db.workOrderChecklistItems);
     db.workOrderChecklistItems.push(
-      { id: baseCheckId, workOrderId: id, label: 'Bloqueio e etiquetagem LOTO executados', checked: false, evidencePhotoUrl: '', sortOrder: 1 },
-      { id: baseCheckId + 1, workOrderId: id, label: 'Execução técnica e limpeza da área', checked: false, evidencePhotoUrl: '', sortOrder: 2 },
-      { id: baseCheckId + 2, workOrderId: id, label: 'Teste funcional e liberação operacional', checked: false, evidencePhotoUrl: '', sortOrder: 3 },
+      { id: baseCheckId, companyId: getTenantId(req), workOrderId: id, label: 'Bloqueio e etiquetagem LOTO executados', checked: false, evidencePhotoUrl: '', sortOrder: 1 },
+      { id: baseCheckId + 1, companyId: getTenantId(req), workOrderId: id, label: 'Execução técnica e limpeza da área', checked: false, evidencePhotoUrl: '', sortOrder: 2 },
+      { id: baseCheckId + 2, companyId: getTenantId(req), workOrderId: id, label: 'Teste funcional e liberação operacional', checked: false, evidencePhotoUrl: '', sortOrder: 3 },
     );
 
     const asset = db.assets.find((a) => a.id === created.assetId);
@@ -2878,7 +2924,7 @@ export function createApiRouter(): express.Router {
   router.put('/work-orders/:id', requirePermission('ordens_servico', 'edit'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const wo = db.workOrders.find((w) => w.id === id && !w.deletedAt);
+    const wo = db.workOrders.find((w) => w.id === id && !w.deletedAt && w.companyId === getTenantId(req));
     if (!wo) {
       res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
       return;
@@ -2901,7 +2947,7 @@ export function createApiRouter(): express.Router {
   router.patch('/work-orders/:id/status', requirePermission('ordens_servico', 'edit'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const wo = db.workOrders.find((w) => w.id === id && !w.deletedAt);
+    const wo = db.workOrders.find((w) => w.id === id && !w.deletedAt && w.companyId === getTenantId(req));
     if (!wo) {
       res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
       return;
@@ -2940,7 +2986,7 @@ export function createApiRouter(): express.Router {
   router.post('/work-orders/:id/labor', requirePermission('ordens_servico', 'edit'), (req: AuthedRequest, res) => {
     const db = getDb();
     const woId = Number(req.params.id);
-    const wo = db.workOrders.find((w) => w.id === woId && !w.deletedAt);
+    const wo = db.workOrders.find((w) => w.id === woId && !w.deletedAt && w.companyId === getTenantId(req));
     if (!wo) {
       res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
       return;
@@ -2951,7 +2997,7 @@ export function createApiRouter(): express.Router {
       endedAt?: string;
       hours?: number;
     };
-    const tech = db.technicians.find((t) => t.id === Number(technicianId) && !t.deletedAt);
+    const tech = db.technicians.find((t) => t.id === Number(technicianId) && !t.deletedAt && t.companyId === getTenantId(req));
     if (!tech) {
       res.status(400).json({ error: 'Selecione um técnico válido.' });
       return;
@@ -2968,6 +3014,7 @@ export function createApiRouter(): express.Router {
 
     const log = {
       id: nextId(db.workOrderLaborLogs),
+      companyId: getTenantId(req),
       workOrderId: woId,
       technicianId: tech.id,
       startedAt: startedAt || new Date().toISOString(),
@@ -2985,7 +3032,7 @@ export function createApiRouter(): express.Router {
   router.post('/work-orders/:id/parts', requirePermission('ordens_servico', 'edit'), (req: AuthedRequest, res) => {
     const db = getDb();
     const woId = Number(req.params.id);
-    const wo = db.workOrders.find((w) => w.id === woId && !w.deletedAt);
+    const wo = db.workOrders.find((w) => w.id === woId && !w.deletedAt && w.companyId === getTenantId(req));
     if (!wo) {
       res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
       return;
@@ -2996,7 +3043,7 @@ export function createApiRouter(): express.Router {
       movementType?: 'saida_os' | 'devolucao';
       notes?: string;
     };
-    const part = db.parts.find((p) => p.id === Number(partId) && !p.deletedAt);
+    const part = db.parts.find((p) => p.id === Number(partId) && !p.deletedAt && p.companyId === getTenantId(req));
     if (!part) {
       res.status(400).json({ error: 'Peça não encontrada no almoxarifado.' });
       return;
@@ -3021,6 +3068,7 @@ export function createApiRouter(): express.Router {
 
     const movement = {
       id: nextId(db.stockMovements),
+      companyId: getTenantId(req),
       partId: part.id,
       workOrderId: woId,
       userId: req.auth!.user.id,
@@ -3044,7 +3092,7 @@ export function createApiRouter(): express.Router {
   router.delete('/work-orders/:id', requirePermission('ordens_servico', 'delete'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const wo = db.workOrders.find((w) => w.id === id && !w.deletedAt);
+    const wo = db.workOrders.find((w) => w.id === id && !w.deletedAt && w.companyId === getTenantId(req));
     if (!wo) {
       res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
       return;
@@ -3064,11 +3112,11 @@ export function createApiRouter(): express.Router {
     const company = db.companies.find((c) => c.id === companyId);
     const assets = getActiveAssets(db, companyId);
     const eqTypes = db.equipmentTypes.filter((t) => !t.deletedAt && t.companyId === companyId);
-    const areas = db.areas.filter((a) => !a.deletedAt && (a.companyId ?? 1) === companyId);
-    const now = CHECK_REFERENCE_DATE;
+    const areas = db.areas.filter((a) => !a.deletedAt && a.companyId === companyId);
+    const now = nowInSaoPaulo();
 
     const companyPlans = db.preventivePlans.filter(
-      (p) => !p.deletedAt && (p.companyId ?? 1) === companyId,
+      (p) => !p.deletedAt && p.companyId === companyId,
     );
 
     const plans = companyPlans
@@ -3127,7 +3175,7 @@ export function createApiRouter(): express.Router {
       mergeWindowDays: company?.preventiveMergeWindowDays ?? 7,
       mergeGroups,
       mergeHistory,
-      technicians: db.technicians.filter((t) => !t.deletedAt && t.active && (t.companyId ?? 1) === companyId),
+      technicians: db.technicians.filter((t) => !t.deletedAt && t.active && t.companyId === companyId),
       assets: assets.filter((a) => a.hierarchyLevel === 'maquina'),
       equipmentTypes: eqTypes,
       areas,
@@ -3180,7 +3228,7 @@ export function createApiRouter(): express.Router {
     const db = getDb();
     const companyId = getTenantId(req);
     const id = Number(req.params.id);
-    const plan = db.preventivePlans.find((p) => p.id === id && !p.deletedAt && (p.companyId ?? 1) === companyId);
+    const plan = db.preventivePlans.find((p) => p.id === id && !p.deletedAt && p.companyId === companyId);
     if (!plan) {
       res.status(404).json({ error: 'Plano preventivo não encontrado.' });
       return;
@@ -3229,7 +3277,7 @@ export function createApiRouter(): express.Router {
     }
 
     const plans = db.preventivePlans.filter(
-      (p) => !p.deletedAt && (p.companyId ?? 1) === companyId && planIds.includes(p.id),
+      (p) => !p.deletedAt && p.companyId === companyId && planIds.includes(p.id),
     );
     if (plans.length < 2) {
       res.status(404).json({ error: 'Planos preventivos não encontrados nesta empresa.' });
@@ -3408,9 +3456,9 @@ export function createApiRouter(): express.Router {
     const db = getDb();
     const companyId = getTenantId(req);
     const { planId } = req.body as { planId?: number };
-    const now = CHECK_REFERENCE_DATE;
+    const now = nowInSaoPaulo();
     const candidates = db.preventivePlans.filter((p) => {
-      if (p.deletedAt || !p.active || (p.companyId ?? 1) !== companyId) return false;
+      if (p.deletedAt || !p.active || p.companyId !== companyId) return false;
       if (planId) return p.id === Number(planId);
       const triggerDate = new Date(p.nextExecutionAt);
       triggerDate.setUTCDate(triggerDate.getUTCDate() - p.leadDays);
@@ -3422,7 +3470,7 @@ export function createApiRouter(): express.Router {
       const existingOpen = db.workOrders.find(
         (w) =>
           !w.deletedAt &&
-          (w.companyId ?? 1) === companyId &&
+          w.companyId === companyId &&
           w.assetId === plan.assetId &&
           w.orderType === (plan.routeType === 'inspecao' ? 'inspecao' : 'preventiva') &&
           (w.description.includes(plan.code) || (w.sourcePlanIds || []).includes(plan.id)) &&
@@ -3505,7 +3553,7 @@ export function createApiRouter(): express.Router {
     const db = getDb();
     const companyId = getTenantId(req);
     const id = Number(req.params.id);
-    const plan = db.preventivePlans.find((p) => p.id === id && !p.deletedAt && (p.companyId ?? 1) === companyId);
+    const plan = db.preventivePlans.find((p) => p.id === id && !p.deletedAt && p.companyId === companyId);
     if (!plan) {
       res.status(404).json({ error: 'Plano não encontrado.' });
       return;
@@ -3525,9 +3573,9 @@ export function createApiRouter(): express.Router {
     syncAbcClasses(db);
     const companyPartsAll = getActiveParts(db, companyId);
     const abcMap = new Map(
-      calculateAbcClassification(companyPartsAll, db.stockMovements.filter((m) => (m.companyId ?? 1) === companyId)).map((x) => [x.partId, x]),
+      calculateAbcClassification(companyPartsAll, db.stockMovements.filter((m) => m.companyId === companyId)).map((x) => [x.partId, x]),
     );
-    const now = CHECK_REFERENCE_DATE;
+    const now = nowInSaoPaulo();
     const { search, belowMin, abcClass } = req.query as Record<string, string>;
 
     const parts = companyPartsAll
@@ -3566,6 +3614,7 @@ export function createApiRouter(): express.Router {
       });
 
     const movements = db.stockMovements
+      .filter((m) => m.companyId === companyId)
       .slice()
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, 60)
@@ -3584,7 +3633,7 @@ export function createApiRouter(): express.Router {
       });
 
     const reservations = db.partReservations
-      .filter((r) => r.status === 'reservada')
+      .filter((r) => r.companyId === companyId && r.status === 'reservada')
       .map((r) => {
         const part = db.parts.find((p) => p.id === r.partId);
         const wo = db.workOrders.find((w) => w.id === r.workOrderId);
@@ -3609,6 +3658,7 @@ export function createApiRouter(): express.Router {
     const id = nextId(db.parts);
     const created: Part = {
       id,
+      companyId: getTenantId(req),
       code: body.code.trim().toUpperCase(),
       description: body.description.trim(),
       unit: body.unit?.trim() || 'UN',
@@ -3633,7 +3683,7 @@ export function createApiRouter(): express.Router {
   router.put('/parts/:id', requirePermission('estoque', 'edit'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const part = db.parts.find((p) => p.id === id && !p.deletedAt);
+    const part = db.parts.find((p) => p.id === id && !p.deletedAt && p.companyId === getTenantId(req));
     if (!part) {
       res.status(404).json({ error: 'Peça não encontrada.' });
       return;
@@ -3658,7 +3708,7 @@ export function createApiRouter(): express.Router {
   router.post('/parts/:id/movements', requirePermission('estoque', 'edit'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const part = db.parts.find((p) => p.id === id && !p.deletedAt);
+    const part = db.parts.find((p) => p.id === id && !p.deletedAt && p.companyId === getTenantId(req));
     if (!part) {
       res.status(404).json({ error: 'Peça não encontrada.' });
       return;
@@ -3695,6 +3745,7 @@ export function createApiRouter(): express.Router {
 
     const movement = {
       id: nextId(db.stockMovements),
+      companyId: getTenantId(req),
       partId: part.id,
       workOrderId: workOrderId ? Number(workOrderId) : null,
       userId: req.auth!.user.id,
@@ -3707,7 +3758,7 @@ export function createApiRouter(): express.Router {
     db.stockMovements.push(movement);
 
     if (workOrderId) {
-      const wo = db.workOrders.find((w) => w.id === Number(workOrderId));
+      const wo = db.workOrders.find((w) => w.id === Number(workOrderId) && w.companyId === getTenantId(req));
       if (wo) recalculateOrder(db, wo);
     }
 
@@ -3729,7 +3780,15 @@ export function createApiRouter(): express.Router {
       res.status(400).json({ error: 'Informe peça, OS e quantidade para reserva.' });
       return;
     }
+    const tenantId = getTenantId(req);
+    const reservedPart = db.parts.find((part) => part.id === Number(partId) && !part.deletedAt && part.companyId === tenantId);
+    const reservedOrder = db.workOrders.find((wo) => wo.id === Number(workOrderId) && !wo.deletedAt && wo.companyId === tenantId);
+    if (!reservedPart || !reservedOrder) {
+      res.status(404).json({ error: 'Peça ou ordem de serviço não encontrada nesta empresa.' });
+      return;
+    }
     const reservation = {
+      companyId: tenantId,
       id: nextId(db.partReservations),
       partId: Number(partId),
       workOrderId: Number(workOrderId),
@@ -3746,7 +3805,7 @@ export function createApiRouter(): express.Router {
   router.delete('/parts/:id', requirePermission('estoque', 'delete'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const part = db.parts.find((p) => p.id === id && !p.deletedAt);
+    const part = db.parts.find((p) => p.id === id && !p.deletedAt && p.companyId === getTenantId(req));
     if (!part) {
       res.status(404).json({ error: 'Peça não encontrada.' });
       return;
@@ -3766,7 +3825,7 @@ export function createApiRouter(): express.Router {
     const parts = getActiveParts(db, companyId);
     const openPurchasePartIds = new Set(
       db.purchaseRequests
-        .filter((pr) => !pr.deletedAt && (pr.companyId ?? 1) === companyId && pr.status !== 'concluido')
+        .filter((pr) => !pr.deletedAt && pr.companyId === companyId && pr.status !== 'concluido')
         .map((pr) => pr.partId),
     );
 
@@ -3783,7 +3842,7 @@ export function createApiRouter(): express.Router {
       }));
 
     const requests = db.purchaseRequests
-      .filter((pr) => !pr.deletedAt && (pr.companyId ?? 1) === companyId)
+      .filter((pr) => !pr.deletedAt && pr.companyId === companyId)
       .sort((a, b) => b.id - a.id)
       .map((pr) => {
         const part = parts.find((p) => p.id === pr.partId);
@@ -3804,7 +3863,7 @@ export function createApiRouter(): express.Router {
     res.json({
       purchaseRequests: requests,
       suggestions,
-      suppliers: db.suppliers.filter((s) => !s.deletedAt && (s.companyId ?? 1) === companyId),
+      suppliers: db.suppliers.filter((s) => !s.deletedAt && s.companyId === companyId),
       parts,
     });
   });
@@ -3819,7 +3878,7 @@ export function createApiRouter(): express.Router {
       unitPrice?: number;
       notes?: string;
     };
-    const part = db.parts.find((p) => p.id === Number(partId) && !p.deletedAt);
+    const part = db.parts.find((p) => p.id === Number(partId) && !p.deletedAt && p.companyId === getTenantId(req));
     if (!part || !quantity || Number(quantity) <= 0) {
       res.status(400).json({ error: 'Selecione uma peça válida e quantidade maior que zero.' });
       return;
@@ -3831,6 +3890,7 @@ export function createApiRouter(): express.Router {
     const now = new Date().toISOString();
     const created = {
       id,
+      companyId: getTenantId(req),
       code,
       partId: part.id,
       workOrderId: workOrderId ? Number(workOrderId) : null,
@@ -3854,7 +3914,7 @@ export function createApiRouter(): express.Router {
   router.patch('/purchases/:id/status', requirePermission('compras', 'edit'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const pr = db.purchaseRequests.find((p) => p.id === id && !p.deletedAt);
+    const pr = db.purchaseRequests.find((p) => p.id === id && !p.deletedAt && p.companyId === getTenantId(req));
     if (!pr) {
       res.status(404).json({ error: 'Solicitação de compra não encontrada.' });
       return;
@@ -3890,6 +3950,7 @@ export function createApiRouter(): express.Router {
         part.lastMovementAt = pr.updatedAt;
         db.stockMovements.push({
           id: nextId(db.stockMovements),
+          companyId: getTenantId(req),
           partId: part.id,
           workOrderId: pr.workOrderId,
           userId: req.auth!.user.id,
@@ -3925,6 +3986,7 @@ export function createApiRouter(): express.Router {
     }
     const supplier = {
       id: nextId(db.suppliers),
+      companyId: getTenantId(req),
       name: name.trim(),
       cnpj: cnpj.trim(),
       contactName: contactName?.trim() || 'Comercial',
@@ -3946,11 +4008,11 @@ export function createApiRouter(): express.Router {
   router.get('/team', requirePermission('equipe', 'view'), (req: AuthedRequest, res) => {
     const db = getDb();
     const companyId = getTenantId(req);
-    const now = CHECK_REFERENCE_DATE;
+    const now = nowInSaoPaulo();
     const orders = getActiveOrders(db, companyId);
 
     const technicians = db.technicians
-      .filter((t) => !t.deletedAt && (t.companyId ?? 1) === companyId)
+      .filter((t) => !t.deletedAt && t.companyId === companyId)
       .map((t) => {
         const spec = db.specialties.find((s) => s.id === t.specialtyId);
         const assignedOrders = orders.filter(
@@ -3983,7 +4045,7 @@ export function createApiRouter(): express.Router {
       });
 
     const schedules = db.onCallSchedules
-      .filter((s) => !s.deletedAt && (s.companyId ?? 1) === companyId)
+      .filter((s) => !s.deletedAt && s.companyId === companyId)
       .map((s) => ({
         ...s,
         technicianName: db.technicians.find((t) => t.id === s.technicianId)?.name || '—',
@@ -3992,7 +4054,7 @@ export function createApiRouter(): express.Router {
     res.json({
       technicians,
       schedules,
-      specialties: db.specialties.filter((s) => !s.deletedAt && (s.companyId ?? 1) === companyId),
+      specialties: db.specialties.filter((s) => !s.deletedAt && s.companyId === companyId),
     });
   });
 
@@ -4012,6 +4074,7 @@ export function createApiRouter(): express.Router {
     }
     const created = {
       id: nextId(db.technicians),
+      companyId: getTenantId(req),
       userId: null,
       specialtyId: Number(specialtyId || 1),
       name: name.trim(),
@@ -4076,6 +4139,7 @@ export function createApiRouter(): express.Router {
     }
     const sched = {
       id: nextId(db.onCallSchedules),
+      companyId: getTenantId(req),
       technicianId: Number(technicianId),
       startDate,
       endDate,
@@ -4113,14 +4177,14 @@ export function createApiRouter(): express.Router {
     });
 
     const filteredPlans = db.preventivePlans.filter(
-      (p) => !p.deletedAt && (p.companyId ?? 1) === companyId && assetIdSet.has(p.assetId),
+      (p) => !p.deletedAt && p.companyId === companyId && assetIdSet.has(p.assetId),
     );
     const operatingHours = filteredAssets.reduce((s, a) => s + Number(a.operatingHours || 0), 0);
     const summary = calculateReliabilityMetrics(
       filteredOrders,
       filteredPlans,
       Math.max(400, operatingHours * 0.08),
-      CHECK_REFERENCE_DATE,
+      nowInSaoPaulo(),
     );
 
     const byAsset = filteredAssets.map((a) => {
@@ -4129,7 +4193,7 @@ export function createApiRouter(): express.Router {
         aOrders,
         filteredPlans.filter((p) => p.assetId === a.id),
         Math.max(120, a.operatingHours * 0.08),
-        CHECK_REFERENCE_DATE,
+        nowInSaoPaulo(),
       );
       const totalCost = round2(aOrders.reduce((s, w) => s + w.totalCost, 0));
       const area = db.areas.find((ar) => ar.id === a.areaId);
@@ -4155,7 +4219,7 @@ export function createApiRouter(): express.Router {
       .slice(0, 8);
 
     const analyses = db.failureAnalyses
-      .filter((fa) => !fa.deletedAt)
+      .filter((fa) => !fa.deletedAt && fa.companyId === companyId)
       .map((fa) => {
         const asset = assets.find((a) => a.id === fa.assetId);
         const resp = db.users.find((u) => u.id === fa.responsibleId);
@@ -4174,7 +4238,7 @@ export function createApiRouter(): express.Router {
       byAsset,
       causePareto,
       analyses,
-      areas: db.areas.filter((a) => !a.deletedAt && (a.companyId ?? 1) === companyId),
+      areas: db.areas.filter((a) => !a.deletedAt && a.companyId === companyId),
       assets,
     });
   });
@@ -4190,6 +4254,7 @@ export function createApiRouter(): express.Router {
     const code = `AF-${String(id).padStart(4, '0')}`;
     const created: FailureAnalysis = {
       id,
+      companyId: getTenantId(req),
       code,
       workOrderId: body.workOrderId ?? null,
       assetId: Number(body.assetId),
@@ -4210,7 +4275,7 @@ export function createApiRouter(): express.Router {
   router.put('/reliability/analyses/:id', requirePermission('indicadores', 'edit'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const fa = db.failureAnalyses.find((f) => f.id === id && !f.deletedAt);
+    const fa = db.failureAnalyses.find((f) => f.id === id && !f.deletedAt && f.companyId === getTenantId(req));
     if (!fa) {
       res.status(404).json({ error: 'Análise de falha não encontrada.' });
       return;
@@ -4233,7 +4298,7 @@ export function createApiRouter(): express.Router {
     const companyId = getTenantId(req);
     const assets = getActiveAssets(db, companyId);
     const tags = db.tpmTags
-      .filter((t) => !t.deletedAt && (t.companyId ?? 1) === companyId)
+      .filter((t) => !t.deletedAt && t.companyId === companyId)
       .map((t) => ({
         ...t,
         assetTag: assets.find((a) => a.id === t.assetId)?.tag || '—',
@@ -4241,14 +4306,14 @@ export function createApiRouter(): express.Router {
         reporterName: db.users.find((u) => u.id === t.reporterId)?.name || '—',
       }));
     const routines = db.tpmAutonomousRoutines
-      .filter((r) => !r.deletedAt && (r.companyId ?? 1) === companyId)
+      .filter((r) => !r.deletedAt && r.companyId === companyId)
       .map((r) => ({
         ...r,
         assetTag: assets.find((a) => a.id === r.assetId)?.tag || '—',
         assetName: assets.find((a) => a.id === r.assetId)?.name || '—',
       }));
     const opls = db.tpmOpls
-      .filter((o) => !o.deletedAt)
+      .filter((o) => !o.deletedAt && o.companyId === companyId)
       .map((o) => ({
         ...o,
         assetTag: assets.find((a) => a.id === o.assetId)?.tag || 'Geral',
@@ -4275,6 +4340,7 @@ export function createApiRouter(): express.Router {
     const code = `ETQ-${String(id).padStart(3, '0')}`;
     const tag = {
       id,
+      companyId: getTenantId(req),
       code,
       assetId: Number(assetId),
       reporterId: req.auth!.user.id,
@@ -4297,7 +4363,7 @@ export function createApiRouter(): express.Router {
   router.patch('/tpm/tags/:id', requirePermission('tpm', 'edit'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const tag = db.tpmTags.find((t) => t.id === id && !t.deletedAt);
+    const tag = db.tpmTags.find((t) => t.id === id && !t.deletedAt && t.companyId === getTenantId(req));
     if (!tag) {
       res.status(404).json({ error: 'Etiqueta não encontrada.' });
       return;
@@ -4316,7 +4382,7 @@ export function createApiRouter(): express.Router {
   router.post('/tpm/routines/:id/execute', requirePermission('tpm', 'create'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
-    const routine = db.tpmAutonomousRoutines.find((r) => r.id === id && !r.deletedAt);
+    const routine = db.tpmAutonomousRoutines.find((r) => r.id === id && !r.deletedAt && r.companyId === getTenantId(req));
     if (!routine) {
       res.status(404).json({ error: 'Rotina autônoma não encontrada.' });
       return;
@@ -4350,6 +4416,7 @@ export function createApiRouter(): express.Router {
     const code = `OPL-${String(id).padStart(3, '0')}`;
     const opl = {
       id,
+      companyId: getTenantId(req),
       code,
       assetId: assetId ? Number(assetId) : null,
       authorId: req.auth!.user.id,
@@ -4379,12 +4446,12 @@ export function createApiRouter(): express.Router {
         .filter((u) => !u.deletedAt && u.companyId === companyId)
         .map((u) => sanitizeUser(u, db.profiles.find((p) => p.id === u.profileId))),
       profiles: db.profiles.filter((p) => p.slug !== 'super_admin' || req.auth!.user.isSuperAdmin),
-      areas: db.areas.filter((a) => !a.deletedAt && (a.companyId ?? 1) === companyId),
-      costCenters: db.costCenters.filter((c) => !c.deletedAt && (c.companyId ?? 1) === companyId),
-      specialties: db.specialties.filter((s) => !s.deletedAt && (s.companyId ?? 1) === companyId),
-      failureTypes: db.failureTypes.filter((f) => !f.deletedAt && (f.companyId ?? 1) === companyId),
-      failureCauses: db.failureCauses.filter((f) => !f.deletedAt && (f.companyId ?? 1) === companyId),
-      auditLogs: db.auditLogs.filter((l) => (l.companyId ?? 1) === companyId).slice(0, 120),
+      areas: db.areas.filter((a) => !a.deletedAt && a.companyId === companyId),
+      costCenters: db.costCenters.filter((c) => !c.deletedAt && c.companyId === companyId),
+      specialties: db.specialties.filter((s) => !s.deletedAt && s.companyId === companyId),
+      failureTypes: db.failureTypes.filter((f) => !f.deletedAt && f.companyId === companyId),
+      failureCauses: db.failureCauses.filter((f) => !f.deletedAt && f.companyId === companyId),
+      auditLogs: db.auditLogs.filter((l) => l.companyId === companyId).slice(0, 120),
       company: company ? sanitizeCompanyForClient(company, db) : null,
     });
   });
@@ -4411,8 +4478,8 @@ export function createApiRouter(): express.Router {
       profileId?: number;
       department?: string;
     };
-    if (!name?.trim() || !email?.trim() || !password || password.length < 6) {
-      res.status(400).json({ error: 'Nome, e-mail e senha (mínimo 6 caracteres) são obrigatórios.' });
+    if (!name?.trim() || !email?.trim() || !password || validateStrongPassword(password)) {
+      res.status(400).json({ error: 'Nome, e-mail e senha forte (mínimo 8 caracteres, letras e números) são obrigatórios.' });
       return;
     }
     const normalized = email.trim().toLowerCase();
@@ -4612,7 +4679,7 @@ export function createApiRouter(): express.Router {
           errors.push(`Linha ${i + 1}: TAG e Nome são obrigatórios.`);
           continue;
         }
-        if (db.assets.some((a) => !a.deletedAt && (a.companyId ?? 1) === companyId && a.tag.toUpperCase() === tag.toUpperCase())) {
+        if (db.assets.some((a) => !a.deletedAt && a.companyId === companyId && a.tag.toUpperCase() === tag.toUpperCase())) {
           errors.push(`Linha ${i + 1}: TAG ${tag} já cadastrada.`);
           continue;
         }
@@ -4627,7 +4694,7 @@ export function createApiRouter(): express.Router {
           companyId,
           equipmentTypeId: matchedType?.id ?? null,
           parentId: null,
-          areaId: db.areas.find((a) => !a.deletedAt && (a.companyId ?? 1) === companyId)?.id ?? null,
+          areaId: db.areas.find((a) => !a.deletedAt && a.companyId === companyId)?.id ?? null,
           costCenterId: null,
           responsibleId: req.auth!.user.id,
           hierarchyLevel: 'maquina',
@@ -4654,7 +4721,7 @@ export function createApiRouter(): express.Router {
           errors.push(`Linha ${i + 1}: Código e Descrição são obrigatórios.`);
           continue;
         }
-        if (db.parts.some((p) => !p.deletedAt && (p.companyId ?? 1) === companyId && p.code.toUpperCase() === code.toUpperCase())) {
+        if (db.parts.some((p) => !p.deletedAt && p.companyId === companyId && p.code.toUpperCase() === code.toUpperCase())) {
           errors.push(`Linha ${i + 1}: Código ${code} já cadastrado.`);
           continue;
         }

@@ -148,6 +148,7 @@ export interface User {
   companyId: number; // 0 para o Dono do Sistema (Super Administrador)
   profileId: number;
   isSuperAdmin?: boolean;
+  isDemo?: boolean;
   name: string;
   email: string;
   passwordHash: string;

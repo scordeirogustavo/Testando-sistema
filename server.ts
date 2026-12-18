@@ -3,7 +3,8 @@ import express from 'express';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { createApiRouter } from './backend/routes.ts';
-import { getDb } from './backend/db.ts';
+import { initDb } from './backend/db.ts';
+import { assertProductionConfig } from './backend/config.ts';
 
 dotenv.config();
 
@@ -14,8 +15,8 @@ async function startServer() {
   app.set('trust proxy', true);
   app.use(express.json({ limit: '4mb' }));
 
-  // Inicializa o banco de dados seedado na primeira execução
-  getDb();
+  assertProductionConfig();
+  await initDb();
 
   // Rotas REST da API ManutPro ERP
   app.use('/api', createApiRouter());

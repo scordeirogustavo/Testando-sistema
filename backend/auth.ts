@@ -1,11 +1,17 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import type { ModuleKey, Profile, ProfileSlug, User } from './types.ts';
+import { isProduction } from './config.ts';
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getSessionSecret(): string {
-  return process.env.SESSION_SECRET?.trim() || EPHEMERAL_SECRET;
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (configured) return configured;
+  if (isProduction()) {
+    throw new Error('SESSION_SECRET obrigatória em produção (mínimo de 32 caracteres).');
+  }
+  return EPHEMERAL_SECRET;
 }
 
 export function hashPassword(password: string): string {

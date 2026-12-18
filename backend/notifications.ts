@@ -299,19 +299,19 @@ export function syncAutomaticNotifications(
         : [7, 1, 0];
 
     const companyAssets = db.assets.filter(
-      (a) => !a.deletedAt && (a.companyId ?? 1) === company.id,
+      (a) => !a.deletedAt && a.companyId === company.id,
     );
     const companyPlans = db.preventivePlans.filter(
-      (p) => !p.deletedAt && p.active && (p.companyId ?? 1) === company.id,
+      (p) => !p.deletedAt && p.active && p.companyId === company.id,
     );
     const companyOrders = db.workOrders.filter(
-      (w) => !w.deletedAt && (w.companyId ?? 1) === company.id,
+      (w) => !w.deletedAt && w.companyId === company.id,
     );
     const companyParts = db.parts.filter(
-      (p) => !p.deletedAt && (p.companyId ?? 1) === company.id,
+      (p) => !p.deletedAt && p.companyId === company.id,
     );
     const companyTechs = db.technicians.filter(
-      (t) => !t.deletedAt && t.active && (t.companyId ?? 1) === company.id,
+      (t) => !t.deletedAt && t.active && t.companyId === company.id,
     );
 
     // 1. Manutenções planejadas / preventivas se aproximando (7d, 1d, 0d configuráveis)
@@ -474,7 +474,7 @@ export function syncAutomaticNotifications(
 
     // 5. Calibrações ou certificações vencendo (<= 30 dias ou vencidas)
     for (const cert of db.technicianCertifications) {
-      if (cert.deletedAt || (cert.companyId ?? 1) !== company.id) continue;
+      if (cert.deletedAt || cert.companyId !== company.id) continue;
       const tech = companyTechs.find((t) => t.id === cert.technicianId);
       if (!tech) continue;
       const expStr = cert.expiresAt.slice(0, 10);
@@ -540,7 +540,8 @@ export function emitServiceRequestCreatedNotification(
   asset: Asset | undefined,
   requesterName: string,
 ) {
-  const companyId = reqItem.companyId ?? asset?.companyId ?? 1;
+  const companyId = reqItem.companyId ?? asset?.companyId;
+  if (!companyId) return null;
   return addNotificationIfUnique(db, {
     companyId,
     type: 'nova_solicitacao',
@@ -564,7 +565,8 @@ export function emitWorkOrderEventNotifications(
   asset: Asset | undefined,
   options: { isNew: boolean; previousResponsibleId?: number | null },
 ) {
-  const companyId = wo.companyId ?? asset?.companyId ?? 1;
+  const companyId = wo.companyId ?? asset?.companyId;
+  if (!companyId) return [];
   const now = new Date().toISOString();
 
   // Notificação de OS Emergencial (destacada em vermelho + toast para Gestor e Supervisor)
@@ -619,7 +621,8 @@ export function emitWorkOrderEventNotifications(
 
 export function emitLowStockNotification(db: DatabaseState, part: Part) {
   if (part.balance > part.minStock) return null;
-  const companyId = part.companyId ?? 1;
+  const companyId = part.companyId;
+  if (!companyId) return null;
   return addNotificationIfUnique(db, {
     companyId,
     type: 'estoque_minimo',
@@ -643,7 +646,8 @@ export function emitCertificationNotification(
   tech: Technician,
   referenceDate: Date = new Date(),
 ) {
-  const companyId = cert.companyId ?? tech.companyId ?? 1;
+  const companyId = cert.companyId ?? tech.companyId;
+  if (!companyId) return null;
   const expStr = cert.expiresAt.slice(0, 10);
   const diffDays = Math.round(
     (new Date(`${expStr}T12:00:00Z`).getTime() - referenceDate.getTime()) / 86400000,

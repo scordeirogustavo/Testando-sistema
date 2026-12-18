@@ -51,23 +51,56 @@ Ao entrar com qualquer usuário de uma empresa cliente (ou quando o dono clica e
 
 ---
 
-## Contas de Demonstração (Dados Iniciais)
+## Contas de Demonstração (somente com `DEMO_MODE=true`)
 
-No primeiro acesso, você define a senha inicial do dono do sistema (que também pode ser usada nos logins de demonstração após a configuração):
+Com `DEMO_MODE=false` (produção), nenhuma conta de demonstração é listada nem consegue entrar, e o primeiro acesso cria somente a conta do dono. Com `DEMO_MODE=true`, no primeiro acesso você define a senha inicial do dono (mínimo de 8 caracteres, com letras e números) e pode, opcionalmente, aplicar a mesma senha aos usuários fictícios:
 
 - **Dono do Programa (Ambiente 1)**: `dono@manutpro.com.br`
 - **Calçados Brasil** (`ativa`, 12 faturas pagas): `admin@calcadosbrasil.com.br`
 - **CouroSul Componentes** (`em_teste`, vencendo em 4 dias): `admin@courosul.com.br`
-- **MetalNova Estamparia** (`inadimplente`, fatura Dez R$ 390,00 vencida): `admin@metalnova.com.br`
+- **MetalNova Estamparia** (`inadimplente`, fatura de R$ 390,00 vencida há 12 dias): `admin@metalnova.com.br`
 
 ---
 
-## Banco de Dados e Testes
+## Banco de Dados (PostgreSQL)
 
-- O esquema relacional completo em PostgreSQL (incluindo `platform_settings`, `invoices`, status `inadimplente` e coluna `via_owner_access` em `audit_logs`) está documentado em `/database/schema.sql`.
-- No ambiente de execução, os dados ficam persistidos em `/backend/data/manutpro-db.json` (sem uso de Cloud SQL).
-- Para rodar os testes unitários:
+Os dados **não** ficam mais em arquivo JSON local. O sistema exige PostgreSQL via `DATABASE_URL` (Supabase, Neon ou PostgreSQL próprio) e para com erro claro se a variável não estiver configurada.
+
+- Migração: `database/migrations/001_postgres_relational.sql` (também em `database/schema.sql`). Cada coleção do domínio é uma tabela relacional; tabelas de cliente têm `company_id NOT NULL` com chave estrangeira para `companies(id)` e índice por empresa. Campos extensos do domínio ficam em `data JSONB`, com `id`, `company_id` e `deleted_at` como colunas reais e checks de consistência.
+- Limitação conhecida desta etapa: as rotas ainda operam sobre o estado carregado em memória e cada mutação HTTP é gravada numa transação PostgreSQL antes da resposta. Isso garante durabilidade e isolamento por `company_id`, mas ainda não é o desenho final de consultas SQL por rota nem substitui RLS no Supabase. Antes de escalar para muitos clientes simultâneos, migrar as consultas críticas para SQL e ativar RLS como segunda trava.
+- Rodar migrações manualmente: `npm run db:migrate`
+- Seed de demonstração (manual, proibido em produção e substitui o estado atual): `DEMO_MODE=true npm run db:seed:demo`
+- Backup: use o backup automático do provedor (ex.: Supabase Pro) **e** uma cópia externa periódica com `pg_dump "$DATABASE_URL"`. Teste a restauração antes de colocar dado real de cliente.
+
+## Variáveis de Ambiente
+
+Veja `.env.example`. Obrigatórias em produção:
+
+- `DATABASE_URL`: URL do PostgreSQL. Nunca commite a URL real.
+- `SESSION_SECRET`: segredo aleatório com pelo menos 32 caracteres. Sem ele, o servidor de produção não inicia.
+- `DEMO_MODE=false`: em produção. `true` só para demonstração com dados fictícios; o servidor recusa `DEMO_MODE=true` com `NODE_ENV=production`.
+- `NODE_ENV=production`, `PORT` e `APP_URL` conforme a hospedagem.
+
+## Rodar e Testar
 
 ```bash
-npx tsx --test backend/*.test.ts
+bun install
+cp .env.example .env   # preencher DATABASE_URL e SESSION_SECRET
+npm run db:migrate
+npm run build
+npm start
 ```
+
+Testes (inclui integração com PostgreSQL efêmero via PGlite, isolamento entre empresas, DEMO_MODE e rate limit de login):
+
+```bash
+npm run typecheck
+npm test
+```
+
+## Segurança
+
+- Login com limite de 5 tentativas falhas por e-mail e bloqueio de 15 minutos.
+- Senhas iniciais exigem pelo menos 8 caracteres, com letras e números.
+- Alertas são somente notificações dentro do programa; não há envio de e-mail nem dependência de SMTP.
+- O dono acessa empresas clientes pelo Painel do Dono, com registro em auditoria; usuário de cliente só acessa a própria empresa.

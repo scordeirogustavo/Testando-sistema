@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type {
   Area,
   Asset,
@@ -50,9 +48,17 @@ import { syncInvoicesAndOverdueStatus } from './billing.ts';
 import { calculateAbcClassification, calculateWorkOrderCost, round2 } from './calculations.ts';
 import { defaultNotificationPreferences, syncAutomaticNotifications } from './notifications.ts';
 import { inferFrequencyKind } from './planning.ts';
+import { dateOnlyInSaoPaulo, isDemoMode } from './config.ts';
+import {
+  createPool,
+  loadState,
+  persistState,
+  runMigrations,
+  validateTenantState,
+  type PoolLike,
+  type Queryable,
+} from './persistence.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'backend', 'data');
-const DB_FILE = path.join(DATA_DIR, 'manutpro-db.json');
 
 function makePerm(
   view: boolean,
@@ -245,15 +251,27 @@ function buildDefaultProfiles(): Profile[] {
   ];
 }
 
+function saoPauloTodayUtc(): Date {
+  const [y, m, d] = dateOnlyInSaoPaulo().split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
 function daysOffsetISO(days: number, hour = 10): string {
-  const base = new Date('2026-12-17T00:00:00Z');
+  const base = saoPauloTodayUtc();
   base.setUTCDate(base.getUTCDate() + days);
-  base.setUTCHours(hour, 0, 0, 0);
+  // Seed times are expressed in America/Sao_Paulo (UTC-3 year-round currently).
+  base.setUTCHours(hour + 3, 0, 0, 0);
   return base.toISOString();
 }
-
 function dateOnlyOffset(days: number): string {
-  return daysOffsetISO(days).slice(0, 10);
+  const base = saoPauloTodayUtc();
+  base.setUTCDate(base.getUTCDate() + days);
+  return base.toISOString().slice(0, 10);
+}
+function monthOffset(monthsAgo: number): { ym: string; date: (day: number) => string } {
+  const base = saoPauloTodayUtc();
+  const dt = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - monthsAgo, 1));
+  const ym = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+  return { ym, date: (day: number) => `${ym}-${String(day).padStart(2, '0')}` };
 }
 
 function buildDefaultSubscriptionPlans(): SubscriptionPlan[] {
@@ -583,7 +601,7 @@ function buildDefaultEquipmentTypes(companyId: number, startId = 1): EquipmentTy
   }));
 }
 
-function buildSeedDatabase(): DatabaseState {
+export function buildSeedDatabase(): DatabaseState {
   const profiles = buildDefaultProfiles();
   const subscriptionPlans = buildDefaultSubscriptionPlans();
 
@@ -720,6 +738,7 @@ function buildSeedDatabase(): DatabaseState {
       companyId: 1,
       profileId: 1,
       isSuperAdmin: false,
+      isDemo: true,
       name: 'Carlos Eduardo Mendes',
       email: 'admin@calcadosbrasil.com.br',
       passwordHash: '',
@@ -734,6 +753,7 @@ function buildSeedDatabase(): DatabaseState {
       companyId: 1,
       profileId: 2,
       isSuperAdmin: false,
+      isDemo: true,
       name: 'Fernanda Albuquerque',
       email: 'gestor@calcadosbrasil.com.br',
       passwordHash: '',
@@ -748,6 +768,7 @@ function buildSeedDatabase(): DatabaseState {
       companyId: 1,
       profileId: 3,
       isSuperAdmin: false,
+      isDemo: true,
       name: 'Rodrigo Vasconcelos',
       email: 'pcm@calcadosbrasil.com.br',
       passwordHash: '',
@@ -762,6 +783,7 @@ function buildSeedDatabase(): DatabaseState {
       companyId: 1,
       profileId: 4,
       isSuperAdmin: false,
+      isDemo: true,
       name: 'Marcos Vinícius Souza',
       email: 'supervisor@calcadosbrasil.com.br',
       passwordHash: '',
@@ -776,6 +798,7 @@ function buildSeedDatabase(): DatabaseState {
       companyId: 1,
       profileId: 5,
       isSuperAdmin: false,
+      isDemo: true,
       name: 'João Paulo Ferreira',
       email: 'tecnico@calcadosbrasil.com.br',
       passwordHash: '',
@@ -790,6 +813,7 @@ function buildSeedDatabase(): DatabaseState {
       companyId: 1,
       profileId: 6,
       isSuperAdmin: false,
+      isDemo: true,
       name: 'Juliana Costa Lima',
       email: 'operador@calcadosbrasil.com.br',
       passwordHash: '',
@@ -804,6 +828,7 @@ function buildSeedDatabase(): DatabaseState {
       companyId: 1,
       profileId: 7,
       isSuperAdmin: false,
+      isDemo: true,
       name: 'Antônio Ribeiro Silva',
       email: 'almoxarife@calcadosbrasil.com.br',
       passwordHash: '',
@@ -819,6 +844,7 @@ function buildSeedDatabase(): DatabaseState {
       companyId: 2,
       profileId: 1,
       isSuperAdmin: false,
+      isDemo: true,
       name: 'Roberto Campos',
       email: 'admin@courosul.com.br',
       passwordHash: '',
@@ -833,6 +859,7 @@ function buildSeedDatabase(): DatabaseState {
       companyId: 2,
       profileId: 5,
       isSuperAdmin: false,
+      isDemo: true,
       name: 'Lucas Menezes',
       email: 'tecnico@courosul.com.br',
       passwordHash: '',
@@ -848,6 +875,7 @@ function buildSeedDatabase(): DatabaseState {
       companyId: 3,
       profileId: 1,
       isSuperAdmin: false,
+      isDemo: true,
       name: 'Patrícia Vasconcelos',
       email: 'admin@metalnova.com.br',
       passwordHash: '',
@@ -862,6 +890,7 @@ function buildSeedDatabase(): DatabaseState {
       companyId: 3,
       profileId: 5,
       isSuperAdmin: false,
+      isDemo: true,
       name: 'Diego Martins',
       email: 'tecnico@metalnova.com.br',
       passwordHash: '',
@@ -3207,8 +3236,7 @@ function buildSeedDatabase(): DatabaseState {
   let invId = 1;
   // Calçados Brasil — 12 meses em dia (R$ 1.790/mês)
   for (let mOffset = 11; mOffset >= 0; mOffset--) {
-    const dt = new Date(Date.UTC(2026, 11 - mOffset, 10));
-    const ym = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+    const { ym } = monthOffset(mOffset);
     const due = `${ym}-10`;
     const isCurrentUnpaid = false;
     invoices.push({
@@ -3237,15 +3265,15 @@ function buildSeedDatabase(): DatabaseState {
       companyName: 'CouroSul Componentes',
       planId: 2,
       planName: 'Profissional',
-      referenceMonth: '2026-10',
+      referenceMonth: monthOffset(2).ym,
       amount: 890,
       paidAmount: 890,
-      dueDate: '2026-10-15',
-      paidAt: '2026-10-15',
+      dueDate: monthOffset(2).date(15),
+      paidAt: monthOffset(2).date(15),
       paymentMethod: 'cartao',
       status: 'paga',
       notes: 'Pacote de onboarding inicial.',
-      createdAt: '2026-10-01T09:00:00Z',
+      createdAt: `${monthOffset(2).date(1)}T12:00:00Z`,
       deletedAt: null,
     },
     {
@@ -3254,15 +3282,15 @@ function buildSeedDatabase(): DatabaseState {
       companyName: 'CouroSul Componentes',
       planId: 2,
       planName: 'Profissional',
-      referenceMonth: '2026-11',
+      referenceMonth: monthOffset(1).ym,
       amount: 890,
       paidAmount: 890,
-      dueDate: '2026-11-15',
-      paidAt: '2026-11-15',
+      dueDate: monthOffset(1).date(15),
+      paidAt: monthOffset(1).date(15),
       paymentMethod: 'transferencia',
       status: 'paga',
       notes: 'Mensalidade de implantação quitada.',
-      createdAt: '2026-11-01T09:00:00Z',
+      createdAt: `${monthOffset(1).date(1)}T12:00:00Z`,
       deletedAt: null,
     },
     {
@@ -3271,7 +3299,7 @@ function buildSeedDatabase(): DatabaseState {
       companyName: 'CouroSul Componentes',
       planId: 2,
       planName: 'Profissional',
-      referenceMonth: '2026-12',
+      referenceMonth: monthOffset(0).ym,
       amount: 890,
       paidAmount: 0,
       dueDate: dateOnlyOffset(4),
@@ -3279,7 +3307,7 @@ function buildSeedDatabase(): DatabaseState {
       paymentMethod: null,
       status: 'pendente',
       notes: 'Fatura do primeiro ciclo após período gratuito.',
-      createdAt: '2026-12-01T09:00:00Z',
+      createdAt: `${monthOffset(0).date(1)}T12:00:00Z`,
       deletedAt: null,
     },
   );
@@ -3291,15 +3319,15 @@ function buildSeedDatabase(): DatabaseState {
       companyName: 'MetalNova Estamparia',
       planId: 1,
       planName: 'Básico',
-      referenceMonth: '2026-10',
+      referenceMonth: monthOffset(2).ym,
       amount: 390,
       paidAmount: 390,
-      dueDate: '2026-10-05',
-      paidAt: '2026-10-05',
+      dueDate: monthOffset(2).date(5),
+      paidAt: monthOffset(2).date(5),
       paymentMethod: 'boleto',
       status: 'paga',
       notes: 'Pago via boleto bancário.',
-      createdAt: '2026-10-01T09:00:00Z',
+      createdAt: `${monthOffset(2).date(1)}T12:00:00Z`,
       deletedAt: null,
     },
     {
@@ -3308,15 +3336,15 @@ function buildSeedDatabase(): DatabaseState {
       companyName: 'MetalNova Estamparia',
       planId: 1,
       planName: 'Básico',
-      referenceMonth: '2026-11',
+      referenceMonth: monthOffset(1).ym,
       amount: 390,
       paidAmount: 390,
-      dueDate: '2026-11-05',
-      paidAt: '2026-11-06',
+      dueDate: monthOffset(1).date(5),
+      paidAt: monthOffset(1).date(6),
       paymentMethod: 'pix',
       status: 'paga',
       notes: 'Pago via Pix.',
-      createdAt: '2026-11-01T09:00:00Z',
+      createdAt: `${monthOffset(1).date(1)}T12:00:00Z`,
       deletedAt: null,
     },
     {
@@ -3325,15 +3353,15 @@ function buildSeedDatabase(): DatabaseState {
       companyName: 'MetalNova Estamparia',
       planId: 1,
       planName: 'Básico',
-      referenceMonth: '2026-12',
+      referenceMonth: monthOffset(0).ym,
       amount: 390,
       paidAmount: 0,
-      dueDate: '2026-12-05', // 12 dias atrasada em relação a 2026-12-17!
+      dueDate: dateOnlyOffset(-12), // vencida há 12 dias -> inadimplente
       paidAt: null,
       paymentMethod: null,
       status: 'vencida',
       notes: 'Fatura em aberto — aguardando regularização.',
-      createdAt: '2026-12-01T09:00:00Z',
+      createdAt: `${monthOffset(0).date(1)}T12:00:00Z`,
       deletedAt: null,
     },
   );
@@ -3499,8 +3527,8 @@ function buildSeedDatabase(): DatabaseState {
     adminClaimed: false,
   };
 
-  syncInvoicesAndOverdueStatus(state, new Date('2026-12-17T12:00:00Z'));
-  syncAutomaticNotifications(state, new Date('2026-12-17T12:00:00Z'));
+  syncInvoicesAndOverdueStatus(state, new Date());
+  syncAutomaticNotifications(state, new Date());
   return state;
 }
 
@@ -3517,14 +3545,11 @@ function normalizeDbState(db: DatabaseState): DatabaseState {
   if (!Array.isArray(db.subscriptionPlans) || db.subscriptionPlans.length === 0) {
     db.subscriptionPlans = buildDefaultSubscriptionPlans();
   }
-  if (!Array.isArray(db.companies) || db.companies.length === 0) {
-    const seed = buildSeedDatabase();
-    db.companies = seed.companies;
-  }
+  if (!Array.isArray(db.companies)) db.companies = [];
   if (!Array.isArray(db.invoices)) db.invoices = [];
   if (!Array.isArray(db.passwordInviteTokens)) db.passwordInviteTokens = [];
   if (!Array.isArray(db.equipmentTypes)) {
-    db.equipmentTypes = buildDefaultEquipmentTypes(1, 1);
+    db.equipmentTypes = [];
   }
   if (!Array.isArray(db.preventiveMergeHistory)) db.preventiveMergeHistory = [];
   if (!Array.isArray(db.dismissedMergePairs)) db.dismissedMergePairs = [];
@@ -3564,58 +3589,148 @@ function normalizeDbState(db: DatabaseState): DatabaseState {
     }
   }
   for (const u of db.users) {
-    if (u.companyId === undefined) u.companyId = u.isSuperAdmin ? 0 : 1;
+    if (u.companyId === undefined) u.companyId = u.isSuperAdmin ? 0 : Number.NaN;
     if (!u.notificationPreferences) {
       u.notificationPreferences = defaultNotificationPreferences();
     }
   }
   for (const p of db.preventivePlans) {
-    if (!p.companyId) p.companyId = 1;
     if (!p.frequencyKind) p.frequencyKind = inferFrequencyKind(p);
     if (!p.rescheduleBase) p.rescheduleBase = 'programada';
     if (!p.estimatedHours) p.estimatedHours = 2;
     if (!p.plannedParts) p.plannedParts = [];
   }
-  for (const a of db.assets) if (!a.companyId) a.companyId = 1;
-  for (const ar of db.areas) if (!ar.companyId) ar.companyId = 1;
-  for (const cc of db.costCenters) if (!cc.companyId) cc.companyId = 1;
-  for (const sp of db.specialties) if (!sp.companyId) sp.companyId = 1;
-  for (const t of db.technicians) if (!t.companyId) t.companyId = 1;
-  for (const pt of db.parts) if (!pt.companyId) pt.companyId = 1;
-  for (const w of db.workOrders) if (!w.companyId) w.companyId = 1;
-  for (const r of db.serviceRequests) if (!r.companyId) r.companyId = 1;
-  for (const s of db.suppliers) if (!s.companyId) s.companyId = 1;
-  for (const pr of db.purchaseRequests) if (!pr.companyId) pr.companyId = 1;
-  for (const fa of db.failureAnalyses) if (!fa.companyId) fa.companyId = 1;
-  for (const tg of db.tpmTags) if (!tg.companyId) tg.companyId = 1;
-  for (const rt of db.tpmAutonomousRoutines) if (!rt.companyId) rt.companyId = 1;
-  for (const op of db.tpmOpls) if (!op.companyId) op.companyId = 1;
   return db;
 }
 
-export function getDb(): DatabaseState {
-  if (cachedDb) return cachedDb;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (fs.existsSync(DB_FILE)) {
-    try {
-      const raw = fs.readFileSync(DB_FILE, 'utf8');
-      cachedDb = normalizeDbState(JSON.parse(raw) as DatabaseState);
-      return cachedDb;
-    } catch (err) {
-      console.error('Erro ao ler banco JSON local, recriando seed:', err);
-    }
+let pool: PoolLike | null = null;
+let persistQueue: Promise<void> = Promise.resolve();
+let persistError: Error | null = null;
+
+export interface InitDbOptions {
+  databaseUrl?: string;
+  demoMode?: boolean;
+  /** Test-only injection (e.g. PGlite). Production uses DATABASE_URL + pg. */
+  pool?: PoolLike;
+  seedIfEmpty?: boolean;
+}
+
+export function buildMinimalDatabase(): DatabaseState {
+  const empty = <T,>(): T[] => [];
+  return {
+    platformSettings: { overdueDaysToBlock: 5, trialEndingAlertDays: 5, invoiceDueAlertDays: 5 },
+    subscriptionPlans: buildDefaultSubscriptionPlans(),
+    companies: empty(),
+    invoices: empty(),
+    passwordInviteTokens: empty(),
+    profiles: buildDefaultProfiles(),
+    users: [{
+      id: 99,
+      companyId: 0,
+      profileId: 8,
+      isSuperAdmin: true,
+      name: 'Dono do Sistema',
+      email: 'dono@manutpro.com.br',
+      passwordHash: '',
+      department: 'Diretoria ManutPro SaaS',
+      active: true,
+      notificationPreferences: defaultNotificationPreferences(),
+      createdAt: new Date().toISOString(),
+      deletedAt: null,
+    }],
+    areas: empty(), costCenters: empty(), specialties: empty(), failureTypes: empty(),
+    failureCauses: empty(), equipmentTypes: empty(), assets: empty(), assetDocuments: empty(),
+    assetSpareParts: empty(), technicians: empty(), technicianCertifications: empty(),
+    onCallSchedules: empty(), serviceRequests: empty(), workOrders: empty(),
+    workOrderChecklistItems: empty(), workOrderLaborLogs: empty(), parts: empty(),
+    stockMovements: empty(), partReservations: empty(), preventivePlans: empty(),
+    preventiveMergeHistory: empty(), dismissedMergePairs: empty(), suppliers: empty(),
+    purchaseRequests: empty(), failureAnalyses: empty(), tpmTags: empty(),
+    tpmAutonomousRoutines: empty(), tpmOpls: empty(), notifications: empty(), auditLogs: empty(),
+    adminClaimed: false,
+  };
+}
+
+async function withClient<T>(fn: (client: Queryable) => Promise<T>): Promise<T> {
+  if (!pool) throw new Error('Banco de dados não inicializado. Chame initDb() antes de usar a API.');
+  const client = await pool.connect();
+  try {
+    return await fn(client);
+  } finally {
+    client.release?.();
   }
-  cachedDb = buildSeedDatabase();
+}
+
+export async function initDb(options: InitDbOptions = {}): Promise<DatabaseState> {
+  if (cachedDb && pool) return cachedDb;
+  const databaseUrl = options.databaseUrl ?? process.env.DATABASE_URL?.trim();
+  if (!options.pool && !databaseUrl) {
+    throw new Error(
+      'DATABASE_URL não configurada. Configure a URL do PostgreSQL (ex.: Supabase) antes de iniciar o ManutPro; o arquivo JSON local não é mais usado.',
+    );
+  }
+  pool = options.pool ?? createPool(databaseUrl!);
+  await withClient((client) => runMigrations(client));
+  const loaded = await withClient((client) => loadState(client));
+  if (loaded) {
+    cachedDb = normalizeDbState(loaded);
+    validateTenantState(cachedDb);
+    return cachedDb;
+  }
+  const demo = options.demoMode ?? isDemoMode();
+  cachedDb = demo || options.seedIfEmpty ? buildSeedDatabase() : buildMinimalDatabase();
+  validateTenantState(cachedDb);
   saveDb();
+  await flushDb();
   return cachedDb;
+}
+
+/** Manual demo seed: replaces current state only when explicitly called by script. */
+export async function seedDemoDatabase(options: InitDbOptions = {}): Promise<void> {
+  await initDb({ ...options, demoMode: false, seedIfEmpty: false });
+  cachedDb = buildSeedDatabase();
+  validateTenantState(cachedDb);
+  saveDb();
+  await flushDb();
+}
+
+export function getDb(): DatabaseState {
+  if (!cachedDb) {
+    throw new Error('Banco de dados não inicializado. Chame initDb() antes de usar a API.');
+  }
+  return cachedDb;
+}
+
+/** Test helper: inject an in-memory state without PostgreSQL. */
+export function setDbForTests(state: DatabaseState | null): void {
+  cachedDb = state;
+  persistError = null;
+  persistQueue = Promise.resolve();
 }
 
 export function saveDb(): void {
   if (!cachedDb) return;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmpFile = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(cachedDb, null, 2), 'utf8');
-  fs.renameSync(tmpFile, DB_FILE);
+  if (!pool) return; // unit tests may inject state without a database
+  const snapshot = structuredClone(cachedDb);
+  persistQueue = persistQueue
+    .then(() => withClient((client) => persistState(client, snapshot)))
+    .then(() => { persistError = null; })
+    .catch((error: unknown) => {
+      persistError = error instanceof Error ? error : new Error(String(error));
+      console.error('Erro ao persistir no PostgreSQL:', persistError);
+    });
+}
+
+export async function flushDb(): Promise<void> {
+  await persistQueue;
+  if (persistError) throw persistError;
+}
+
+export async function closeDb(): Promise<void> {
+  await flushDb().catch(() => undefined);
+  await pool?.end();
+  pool = null;
+  cachedDb = null;
 }
 
 export function nextId(items: Array<{ id: number }>): number {

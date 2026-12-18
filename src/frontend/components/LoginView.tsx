@@ -122,6 +122,7 @@ export function LoginView({
   needsAdminSetup,
   adminEmail,
   demoAccounts,
+  demoMode = false,
   setupToken,
   externalBlockedInfo,
   onClearExternalBlocked,
@@ -131,6 +132,7 @@ export function LoginView({
   needsAdminSetup: boolean;
   adminEmail: string;
   demoAccounts: DemoAccountItem[];
+  demoMode?: boolean;
   setupToken?: string;
   externalBlockedInfo?: BlockedAccountInfo | null;
   onClearExternalBlocked?: () => void;
@@ -277,7 +279,7 @@ export function LoginView({
     const key = String(acc.companyId ?? acc.companyName ?? 'cliente');
     if (!companyGroupsMap.has(key)) {
       companyGroupsMap.set(key, {
-        companyId: acc.companyId ?? 1,
+        companyId: acc.companyId ?? 0,
         companyName: acc.companyName || 'Empresa Cliente',
         status: (acc.companyStatus && acc.companyStatus !== 'plataforma'
           ? acc.companyStatus
@@ -369,13 +371,13 @@ export function LoginView({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="inv-pass" className="block text-xs font-semibold text-slate-700">
-                      Nova Senha (mín. 6 caracteres)
+                      Nova Senha (mín. 8 caracteres, com letras e números)
                     </label>
                     <input
                       id="inv-pass"
                       type="password"
                       required
-                      minLength={6}
+                      minLength={8}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
@@ -389,7 +391,7 @@ export function LoginView({
                       id="inv-pass2"
                       type="password"
                       required
-                      minLength={6}
+                      minLength={8}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
@@ -455,13 +457,13 @@ export function LoginView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="setup-pass" className="block text-xs font-semibold text-slate-700">
-                    Senha (mín. 6 caracteres)
+                    Senha (mín. 8 caracteres, com letras e números)
                   </label>
                   <input
                     id="setup-pass"
                     type="password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Defina sua senha"
@@ -476,7 +478,7 @@ export function LoginView({
                     id="setup-pass2"
                     type="password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Repita a senha"
@@ -485,7 +487,7 @@ export function LoginView({
                 </div>
               </div>
 
-              <label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
+              {demoMode && (<label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={syncDemoUsers}
@@ -497,7 +499,7 @@ export function LoginView({
                   clientes (Calçados Brasil, CouroSul Componentes e MetalNova Estamparia) para
                   facilitar os testes.
                 </span>
-              </label>
+              </label>)}
 
               <button
                 type="submit"

@@ -84,7 +84,8 @@ export default function App() {
     needsAdminSetup: boolean;
     adminEmail: string;
     demoAccounts: DemoAccountItem[];
-  }>({ loaded: false, needsAdminSetup: false, adminEmail: '', demoAccounts: [] });
+    demoMode: boolean;
+  }>({ loaded: false, needsAdminSetup: false, adminEmail: '', demoAccounts: [], demoMode: false });
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [company, setCompany] = useState<CompanySettings | null>(null);
@@ -117,6 +118,7 @@ export default function App() {
       needsAdminSetup: boolean;
       adminEmail: string;
       demoAccounts: DemoAccountItem[];
+      demoMode: boolean;
     }>('/auth/status');
     setAuthStatus({ loaded: true, ...status });
   }, []);
@@ -373,6 +375,7 @@ export default function App() {
         needsAdminSetup={authStatus.needsAdminSetup}
         adminEmail={authStatus.adminEmail}
         demoAccounts={authStatus.demoAccounts}
+        demoMode={authStatus.demoMode}
         setupToken={setupToken}
         externalBlockedInfo={blockedInfo}
         onClearExternalBlocked={() => setBlockedInfo(null)}

@@ -211,6 +211,7 @@ export interface AuthUser {
   profileSlug: ProfileSlug;
   profileName: string;
   isSuperAdmin?: boolean;
+  isDemo?: boolean;
   name: string;
   email: string;
   department: string;
