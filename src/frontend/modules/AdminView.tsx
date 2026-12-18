@@ -178,8 +178,8 @@ export function AdminView({ permission }: { permission: ModulePermission }) {
       {msg && <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
 
       {tab === 'usuarios' && (
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full min-w-[44rem] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
               <tr>
                 <th className="px-3 py-2.5">Nome</th>
@@ -227,7 +227,8 @@ export function AdminView({ permission }: { permission: ModulePermission }) {
             </div>
             <p className="text-xs text-slate-500">{selectedProfile.description}</p>
           </div>
-          <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[36rem] text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
               <tr>
                 <th className="px-3 py-2">Módulo</th>
@@ -260,6 +261,7 @@ export function AdminView({ permission }: { permission: ModulePermission }) {
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -322,8 +324,8 @@ export function AdminView({ permission }: { permission: ModulePermission }) {
             <History className="h-4 w-4 text-blue-600" />
             <h3 className="text-sm font-semibold text-slate-900">Trilha de Auditoria e Exclusões Lógicas</h3>
           </div>
-          <div className="max-h-[60vh] overflow-y-auto">
-            <table className="w-full text-left text-xs">
+          <div className="max-h-[60vh] overflow-auto">
+            <table className="w-full min-w-[36rem] text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 font-semibold text-slate-600">
                 <tr>
                   <th className="px-3 py-2">Data / Hora</th>

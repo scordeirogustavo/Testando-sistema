@@ -270,9 +270,9 @@ export function OnboardingWizard({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-      <div className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 bg-slate-900 text-white rounded-t-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4">
+      <div className="w-full max-w-3xl max-h-[94dvh] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-2xl">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-6 bg-slate-900 text-white rounded-t-xl">
           <div>
             <p className="text-xs font-semibold text-blue-300 uppercase tracking-wide">
               Implantação Guiada
@@ -285,14 +285,14 @@ export function OnboardingWizard({
             type="button"
             onClick={onClose}
             aria-label="Fechar assistente"
-            className="rounded p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Stepper */}
-        <div className="grid grid-cols-5 border-b border-slate-200 bg-slate-50 px-4 py-3 gap-2">
+        <div className="grid grid-cols-5 border-b border-slate-200 bg-slate-50 px-2 py-2 gap-1 sm:px-4 sm:py-3 sm:gap-2">
           {STEPS.map((s) => {
             const Icon = s.icon;
             const active = step === s.num;
@@ -302,6 +302,8 @@ export function OnboardingWizard({
                 key={s.num}
                 type="button"
                 onClick={() => goToStep(s.num)}
+                aria-label={s.title}
+                aria-current={active ? 'step' : undefined}
                 className={`flex flex-col items-center gap-1 rounded-md p-2 text-center transition-colors ${
                   active
                     ? 'bg-blue-600 text-white'
@@ -311,13 +313,13 @@ export function OnboardingWizard({
                 }`}
               >
                 <Icon className="h-4 w-4" />
-                <span className="text-[11px] font-semibold leading-tight">{s.title}</span>
+                <span className="hidden text-[11px] font-semibold leading-tight min-[480px]:block">{s.title}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="p-6 space-y-4">
+        <div className="p-4 space-y-4 sm:p-6">
           {message && (
             <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4" /> {message}

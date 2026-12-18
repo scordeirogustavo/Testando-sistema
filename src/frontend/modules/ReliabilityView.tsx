@@ -192,7 +192,7 @@ export function ReliabilityView({ permission }: { permission: ModulePermission }
             <h3 className="text-sm font-semibold text-slate-900">MTBF, MTTR, Disponibilidade e Custo por Equipamento</h3>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[36rem] text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
                 <tr>
                   <th className="px-3 py-2">TAG</th>

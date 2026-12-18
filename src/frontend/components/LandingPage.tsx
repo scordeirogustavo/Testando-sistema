@@ -220,15 +220,16 @@ function DashboardMockup() {
         </span>
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-3">
+      <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
         {[
-          { label: 'Disponibilidade', value: '94,2%' },
-          { label: 'MTBF', value: '186 h' },
-          { label: 'MTTR', value: '2,4 h' },
+          { label: 'Disponibilidade', shortLabel: 'Disponib.', value: '94,2%' },
+          { label: 'MTBF', shortLabel: 'MTBF', value: '186 h' },
+          { label: 'MTTR', shortLabel: 'MTTR', value: '2,4 h' },
         ].map((kpi) => (
-          <div key={kpi.label} className="rounded-xl bg-slate-50 p-3">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
-              {kpi.label}
+          <div key={kpi.label} className="min-w-0 rounded-xl bg-slate-50 p-2.5 sm:p-3">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-slate-500 sm:text-[11px]">
+              <span className="sm:hidden">{kpi.shortLabel}</span>
+              <span className="hidden sm:inline">{kpi.label}</span>
             </p>
             <p className="mt-1 font-display text-lg font-bold text-slate-900 sm:text-xl">
               {kpi.value}

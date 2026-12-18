@@ -32,6 +32,12 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api.ts';
 import {
+  darkFocusRing,
+  lightFocusRing,
+  useDrawerBehavior,
+  UserAvatar,
+} from '../components/Navigation.tsx';
+import {
   COMPANY_STATUS_LABELS,
   INVOICE_STATUS_LABELS,
   MODULE_META,
@@ -81,6 +87,9 @@ export function OwnerConsole({
 }) {
   const [activeTab, setActiveTab] = useState<OwnerModuleKey>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Gaveta mobile/tablet: Esc fecha e a rolagem do fundo trava enquanto aberta.
+  useDrawerBehavior(mobileMenuOpen, setMobileMenuOpen);
 
   const [dashboard, setDashboard] = useState<OwnerDashboardData | null>(null);
   const [companies, setCompanies] = useState<CompanySettings[]>([]);
@@ -584,22 +593,51 @@ export function OwnerConsole({
   const activeTitle = OWNER_NAV.find((n) => n.key === activeTab)?.label || 'Painel do Dono';
 
   return (
-    <div className="min-h-screen bg-slate-100 flex">
-      {/* Sidebar Desktop */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col bg-slate-950 text-slate-100 shrink-0 border-r border-slate-800">
-        <div className="h-16 px-5 flex items-center gap-2.5 border-b border-slate-800">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white">
-            <Crown className="h-5 w-5" />
+    <div className="min-h-screen bg-slate-100 flex overflow-x-clip">
+      {/* Fundo escurecido da gaveta mobile/tablet: tocar fora fecha */}
+      {mobileMenuOpen && (
+        <div
+          aria-hidden="true"
+          className="no-print fixed inset-0 z-40 bg-slate-900/60 lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/*
+        Navegação do Painel do Dono.
+        Celular/tablet (< lg): gaveta lateral sobre o conteúdo, fechada por padrão.
+        Computador (lg+): barra lateral fixa (sticky), como antes.
+      */}
+      <aside
+        id="owner-sidebar"
+        aria-label="Navegação do Painel do Dono"
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(18rem,85vw)] flex-col border-r border-slate-800 bg-slate-950 text-slate-100 shadow-2xl transition-[transform,visibility] duration-200 ease-out lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-64 lg:shrink-0 lg:shadow-none lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full max-lg:invisible'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-3 lg:h-16 lg:px-5 lg:py-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+              <Crown className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-display text-sm font-bold tracking-tight text-white truncate">
+                ManutPro SaaS
+              </p>
+              <p className="text-[11px] font-medium text-indigo-300 truncate">Painel do Dono</p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="font-display text-sm font-bold tracking-tight text-white truncate">
-              ManutPro SaaS
-            </p>
-            <p className="text-[11px] font-medium text-indigo-300 truncate">Painel do Dono</p>
-          </div>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Fechar menu"
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800 hover:text-white lg:hidden ${darkFocusRing}`}
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
+        <nav aria-label="Módulos do Painel do Dono" className="flex-1 overflow-y-auto p-3 space-y-1">
           {OWNER_NAV.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.key;
@@ -607,20 +645,27 @@ export function OwnerConsole({
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setActiveTab(item.key)}
-                className={`w-full flex items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  setActiveTab(item.key);
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex min-h-[44px] w-full items-center justify-between gap-2.5 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${darkFocusRing} ${
                   active
                     ? 'bg-indigo-600 text-white'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="h-4 w-4 shrink-0" />
+                  <Icon className="h-5 w-5 shrink-0" />
                   <span className="truncate">{item.label}</span>
                 </span>
                 {item.key === 'notificacoes' && unreadCount > 0 && (
-                  <span className="rounded-md bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                    {unreadCount}
+                  <span
+                    aria-label={`${unreadCount} não lidas`}
+                    className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-white"
+                  >
+                    {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
               </button>
@@ -628,113 +673,94 @@ export function OwnerConsole({
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 space-y-3">
-          <div className="rounded-lg bg-slate-900 border border-slate-800 p-3">
-            <p className="text-[11px] font-semibold text-indigo-300">Ambiente exclusivo</p>
-            <p className="mt-1 text-xs text-slate-400">
-              {user.name} · <span className="font-mono text-[10px]">{user.email}</span>
-            </p>
+        {/* Dono, e-mail e Sair ficam na gaveta/sidebar, não na tela principal */}
+        <div className="border-t border-slate-800 p-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <UserAvatar name={user.name} className="bg-indigo-600 text-white" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-white">{user.name}</p>
+              <p className="truncate text-xs text-slate-400">
+                Dono do sistema · {user.email}
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onLogout}
-            className="w-full flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
+            className={`mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800 hover:text-white ${darkFocusRing}`}
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut className="h-4 w-4" />
             Sair
           </button>
         </div>
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-slate-900/60" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative z-10 w-64 bg-slate-950 text-slate-100 flex flex-col">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <Crown className="h-5 w-5 text-indigo-400" />
-                <span className="font-display text-sm font-bold">Painel do Dono</span>
-              </div>
-              <button type="button" onClick={() => setMobileMenuOpen(false)}>
-                <X className="h-5 w-5 text-slate-400" />
-              </button>
-            </div>
-            <nav className="flex-1 p-3 space-y-1">
-              {OWNER_NAV.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(item.key);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium ${
-                      active ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    {item.label}
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="p-3 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={onLogout}
-                className="w-full flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Sair
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
-
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        {/*
+          Barra superior fixa e compacta.
+          Celular/tablet: hambúrguer + logo ManutPro + sino + avatar.
+          Computador: título da seção (como antes).
+        */}
+        <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur sm:px-4 lg:h-16 lg:px-6 lg:py-0">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden rounded-md border border-slate-200 p-1.5 text-slate-600"
+              aria-label="Abrir menu"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="owner-sidebar"
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 lg:hidden ${lightFocusRing}`}
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-6 w-6" />
             </button>
-            <div className="min-w-0">
+            <div className="flex items-center gap-2 min-w-0 lg:hidden">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+                <Crown className="h-4.5 w-4.5" />
+              </span>
+              <span className="min-w-0 leading-tight">
+                <span className="block font-display text-base font-bold tracking-tight text-slate-900">
+                  ManutPro
+                </span>
+                <span className="block text-[10px] font-medium text-indigo-600">
+                  Painel do Dono
+                </span>
+              </span>
+            </div>
+            <div className="hidden min-w-0 lg:block">
               <h1 className="font-display text-lg font-semibold text-slate-900 truncate">
                 {activeTitle}
               </h1>
-              <p className="text-xs text-slate-500 truncate hidden sm:block">
+              <p className="text-xs text-slate-500 truncate">
                 Gestão comercial, financeira e acesso às empresas clientes
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 lg:gap-3">
             {/* Bell Dropdown */}
             <div ref={bellRef} className="relative">
               <button
                 type="button"
                 onClick={() => setBellOpen((o) => !o)}
-                aria-label="Notificações do Dono"
-                className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+                aria-label={
+                  unreadCount > 0
+                    ? `Notificações do Dono, ${unreadCount} não lidas`
+                    : 'Notificações do Dono'
+                }
+                aria-expanded={bellOpen}
+                className={`relative flex h-11 w-11 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 lg:h-10 lg:w-10 ${lightFocusRing}`}
               >
-                <Bell className="h-4.5 w-4.5" />
+                <Bell className="h-5 w-5" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] rounded-full bg-red-600 px-1 text-[10px] font-bold text-white flex items-center justify-center">
+                  <span className="absolute right-0.5 top-0.5 min-w-[18px] h-[18px] rounded-full bg-red-600 px-1 text-[10px] font-bold text-white flex items-center justify-center">
                     {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
               </button>
 
               {bellOpen && (
-                <div className="absolute right-0 mt-2 w-[360px] max-w-[92vw] rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden z-50">
+                <div className="fixed inset-x-3 top-[4.25rem] z-50 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[360px]">
                   <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50">
                     <span className="text-sm font-semibold text-slate-900">
                       Alertas do Negócio ({unreadCount})
@@ -804,19 +830,34 @@ export function OwnerConsole({
               )}
             </div>
 
-            <div className="hidden sm:flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5">
+            {/* Avatar celular/tablet: abre a gaveta com nome/e-mail e Sair */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label={`Abrir menu do usuário ${user.name}`}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="owner-sidebar"
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full lg:hidden ${lightFocusRing}`}
+            >
+              <UserAvatar name={user.name} className="bg-indigo-600 text-white" />
+            </button>
+            <div className="hidden lg:flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5">
               <Crown className="h-3.5 w-3.5 text-indigo-700" />
               <span className="text-xs font-semibold text-indigo-900">{user.name}</span>
             </div>
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 space-y-6">
+        <main className="flex-1 min-w-0 space-y-6 p-4 lg:p-6">
+          {/* Título da seção no celular/tablet (a barra superior mostra a logo) */}
+          <h1 className="font-display text-lg font-semibold text-slate-900 lg:hidden">
+            {activeTitle}
+          </h1>
           {/* TAB 1: DASHBOARD DO NEGÓCIO */}
           {activeTab === 'dashboard' && dashboard && (
             <div className="space-y-6">
               {/* Primary Financial KPIs */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
                 <KpiCard
                   title="Receita Mensal Recorrente (MRR)"
                   value={formatCurrencyBRL(dashboard.metrics.mrr)}
@@ -1020,7 +1061,7 @@ export function OwnerConsole({
 
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full min-w-[36rem] text-left text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wide">
                       <tr>
                         <th className="px-3 py-2.5 font-semibold">Empresa / CNPJ</th>
@@ -1369,7 +1410,7 @@ export function OwnerConsole({
               {/* Invoices table */}
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full min-w-[36rem] text-left text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wide">
                       <tr>
                         <th className="px-3 py-2.5 font-semibold">Empresa / Plano</th>
@@ -1551,7 +1592,7 @@ export function OwnerConsole({
               </div>
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full min-w-[36rem] text-left text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
                       <tr>
                         <th className="px-4 py-3 font-semibold">Data/Hora</th>
@@ -1605,8 +1646,8 @@ export function OwnerConsole({
 
       {/* Modal: Nova / Editar Empresa Cliente */}
       {companyModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-xl bg-white border border-slate-200 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-xl bg-white border border-slate-200 shadow-xl">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <h2 className="font-display text-base font-semibold text-slate-900">
                 {editingCompany ? `Editar Empresa — ${editingCompany.name}` : 'Nova Empresa Cliente'}
@@ -1908,8 +1949,8 @@ export function OwnerConsole({
 
       {/* Modal: Novo / Editar Plano */}
       {planModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-xl bg-white border border-slate-200 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-xl bg-white border border-slate-200 shadow-xl">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <h2 className="font-display text-base font-semibold text-slate-900">
                 {editingPlan ? `Editar Plano — ${editingPlan.name}` : 'Novo Plano de Assinatura'}
@@ -2016,8 +2057,8 @@ export function OwnerConsole({
 
       {/* Modal: Dar Baixa / Pagamento Parcial */}
       {payModalInvoice && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-xl bg-white border border-slate-200 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-xl bg-white border border-slate-200 shadow-xl">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <h2 className="font-display text-base font-semibold text-slate-900">
                 Registrar Pagamento
@@ -2158,14 +2199,14 @@ function KpiCard({
   }[tone];
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium text-slate-500">{title}</p>
         <div className={`rounded-lg border p-2 ${toneClasses}`}>
           <Icon className="h-4 w-4" />
         </div>
       </div>
-      <p className="mt-2 font-mono text-xl font-bold text-slate-900">{value}</p>
+      <p className="mt-2 break-words font-mono text-base font-bold text-slate-900 sm:text-xl">{value}</p>
       <p className="mt-1 text-xs text-slate-500">{sub}</p>
     </div>
   );

@@ -34,6 +34,12 @@ import {
 } from './frontend/api.ts';
 import { LandingPage } from './frontend/components/LandingPage.tsx';
 import { LoginView, type DemoAccountItem } from './frontend/components/LoginView.tsx';
+import {
+  darkFocusRing,
+  lightFocusRing,
+  useDrawerBehavior,
+  UserAvatar,
+} from './frontend/components/Navigation.tsx';
 import { AdminView } from './frontend/modules/AdminView.tsx';
 import { AssetsView } from './frontend/modules/AssetsView.tsx';
 import { DashboardView } from './frontend/modules/DashboardView.tsx';
@@ -77,6 +83,14 @@ const NAV_ITEMS: Array<{
   { key: 'tpm', label: 'TPM / Melhoria', icon: Sparkles },
   { key: 'notificacoes', label: 'Notificações', icon: Bell },
   { key: 'administracao', label: 'Administração', icon: Settings },
+];
+
+/** Atalhos da barra inferior mobile (rótulos curtos para caber em 390px). */
+const BOTTOM_NAV: Array<{ key: ModuleKey; shortLabel: string }> = [
+  { key: 'dashboard', shortLabel: 'Dashboard' },
+  { key: 'ordens_servico', shortLabel: 'Ordens' },
+  { key: 'preventivas', shortLabel: 'Planejadas' },
+  { key: 'notificacoes', shortLabel: 'Notificações' },
 ];
 
 export default function App() {
@@ -123,6 +137,9 @@ export default function App() {
 
   const bellContainerRef = useRef<HTMLDivElement | null>(null);
 
+  // Gaveta mobile: Esc fecha e a rolagem do fundo trava enquanto aberta.
+  useDrawerBehavior(sidebarOpen, setSidebarOpen);
+
   const refreshStatus = useCallback(async () => {
     const status = await apiRequest<{
       needsAdminSetup: boolean;
@@ -145,6 +162,8 @@ export default function App() {
     setNotifications([]);
     setUnreadCount(0);
     setDismissedToastIds([]);
+    setSidebarOpen(false);
+    setNotifOpen(false);
   }, []);
 
   useEffect(() => {
@@ -489,10 +508,11 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Banner fixo quando o Dono do Sistema entra em uma empresa cliente */}
+    <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-clip">
+      {/* Banner quando o Dono do Sistema entra em uma empresa cliente.
+          Não é fixo: a barra superior é a única fixa, sem sobreposição. */}
       {user.isSuperAdmin && impersonatedCompany && (
-        <div className="sticky top-0 z-50 bg-indigo-700 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+        <div className="bg-indigo-700 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
           <div className="flex items-center gap-2 text-xs sm:text-sm font-medium">
             <Crown className="h-4 w-4 shrink-0 text-amber-300" />
             <span>
@@ -512,29 +532,38 @@ export default function App() {
       )}
 
       <div className="flex-1 flex min-h-0">
-        {/* Overlay mobile */}
+        {/* Fundo escurecido da gaveta mobile: tocar fora fecha */}
         {sidebarOpen && (
           <div
-            className="fixed inset-0 z-30 bg-slate-900/50 lg:hidden"
+            aria-hidden="true"
+            className="no-print fixed inset-0 z-40 bg-slate-900/60 lg:hidden"
             onClick={() => setSidebarOpen(false)}
           />
         )}
 
-        {/* Barra Lateral Escura */}
+        {/*
+          Navegação principal.
+          Mobile: gaveta lateral sobre o conteúdo (fechada por padrão).
+          Desktop (lg+): barra lateral fixa (sticky) como antes.
+        */}
         <aside
-          className={`fixed inset-y-0 left-0 z-40 w-64 bg-slate-900 text-slate-100 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
-            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          id="erp-sidebar"
+          aria-label="Navegação principal"
+          className={`fixed inset-y-0 left-0 z-50 flex w-[min(18rem,85vw)] flex-col bg-slate-900 text-slate-100 shadow-2xl transition-[transform,visibility] duration-200 ease-out lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-64 lg:shrink-0 lg:shadow-none lg:translate-x-0 ${
+            sidebarOpen ? 'translate-x-0' : '-translate-x-full max-lg:invisible'
           }`}
         >
-          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-3 lg:px-5 lg:py-4">
             <div className="flex items-center gap-2.5 min-w-0">
-              <Factory className="h-6 w-6 text-blue-500 shrink-0" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
+                <Factory className="h-5 w-5" />
+              </span>
               <div className="min-w-0">
                 <span className="font-display text-base font-bold tracking-tight text-white block truncate">
-                  {company?.name || 'ManutPro ERP'}
-                </span>
-                <span className="text-[10px] font-medium text-slate-400 block truncate">
                   ManutPro ERP
+                </span>
+                <span className="text-[11px] font-medium text-slate-400 block truncate">
+                  {company?.name || 'Empresa Cliente'}
                 </span>
               </div>
             </div>
@@ -542,13 +571,13 @@ export default function App() {
               type="button"
               onClick={() => setSidebarOpen(false)}
               aria-label="Fechar menu"
-              className="lg:hidden rounded p-1 text-slate-400 hover:text-white"
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800 hover:text-white lg:hidden ${darkFocusRing}`}
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
-          <nav aria-label="Módulos do sistema" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+          <nav aria-label="Módulos do sistema" className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
             {visibleNav.map((item) => {
               const Icon = item.icon;
               const active = activeModule === item.key;
@@ -556,27 +585,29 @@ export default function App() {
                 <button
                   key={item.key}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => {
                     setActiveModule(item.key);
                     setSidebarOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between gap-2 rounded-md px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                  className={`flex min-h-[44px] w-full items-center justify-between gap-2 whitespace-nowrap rounded-md px-3 py-2.5 text-sm font-medium transition-colors ${darkFocusRing} ${
                     active
                       ? 'bg-blue-600 text-white'
                       : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
-                    <Icon className="h-4 w-4 shrink-0" />
+                    <Icon className="h-5 w-5 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.key === 'notificacoes' && unreadCount > 0 && (
                     <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                      aria-label={`${unreadCount} não lidas`}
+                      className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
                         active ? 'bg-blue-700 text-white' : 'bg-red-600 text-white'
                       }`}
                     >
-                      {unreadCount}
+                      {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   )}
                 </button>
@@ -584,48 +615,68 @@ export default function App() {
             })}
           </nav>
 
-          <div className="border-t border-slate-800 p-4 text-xs">
-            <p className="font-semibold text-white truncate">{user.name}</p>
-            <p className="text-slate-400 truncate">{effectiveProfile.name}</p>
+          {/* Usuário, cargo e empresa ficam na gaveta/sidebar, não na tela principal */}
+          <div className="border-t border-slate-800 p-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <UserAvatar name={user.name} />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-white">{user.name}</p>
+                <p className="truncate text-xs text-slate-400">
+                  {effectiveProfile.name}
+                  {company?.name ? ` · ${company.name}` : ''}
+                </p>
+              </div>
+            </div>
             <button
               type="button"
               onClick={handleLogout}
-              className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white"
+              className={`mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800 hover:text-white ${darkFocusRing}`}
             >
-              <LogOut className="h-3.5 w-3.5" /> Sair do Sistema
+              <LogOut className="h-4 w-4" /> Sair
             </button>
           </div>
         </aside>
 
         {/* Conteúdo Principal */}
         <div className="flex-1 flex flex-col min-w-0">
-          <header
-            className={`sticky z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 lg:px-6 py-3 ${
-              user.isSuperAdmin && impersonatedCompany ? 'top-10' : 'top-0'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0">
+          {/*
+            Barra superior fixa e compacta.
+            Mobile: hambúrguer + logo ManutPro + sino + avatar.
+            Desktop: título do módulo + perfil ativo (como antes).
+          */}
+          <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur sm:px-4 lg:min-h-0 lg:px-6 lg:py-3">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                aria-label="Abrir menu lateral"
-                className="lg:hidden rounded-md border border-slate-200 p-2 text-slate-700 hover:bg-slate-50"
+                aria-label="Abrir menu"
+                aria-expanded={sidebarOpen}
+                aria-controls="erp-sidebar"
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 lg:hidden ${lightFocusRing}`}
               >
-                <Menu className="h-5 w-5" />
+                <Menu className="h-6 w-6" />
               </button>
-              <div className="min-w-0">
+              <div className="flex items-center gap-2 min-w-0 lg:hidden">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
+                  <Factory className="h-4.5 w-4.5" />
+                </span>
+                <span className="font-display text-base font-bold tracking-tight text-slate-900">
+                  ManutPro
+                </span>
+              </div>
+              <div className="hidden min-w-0 lg:block">
                 <h1 className="font-display text-lg font-semibold text-slate-900 truncate">
                   {currentNav?.label || 'ManutPro ERP'}
                 </h1>
-                <p className="text-xs text-slate-500 truncate hidden sm:block">
+                <p className="text-xs text-slate-500 truncate">
                   {company?.name || 'Empresa Cliente'} · Perfil ativo: {effectiveProfile.name}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 lg:gap-3">
               {(realProfile?.slug === 'admin' || user.isSuperAdmin) && profiles.length > 0 && (
-                <div className="hidden md:flex items-center gap-2">
+                <div className="hidden lg:flex items-center gap-2">
                   <label
                     htmlFor="sim-profile"
                     className="text-xs font-medium text-slate-500 whitespace-nowrap"
@@ -655,20 +706,24 @@ export default function App() {
                     setNotifOpen(next);
                     if (next) refreshNotifications();
                   }}
-                  aria-label="Notificações"
+                  aria-label={
+                    unreadCount > 0
+                      ? `Notificações, ${unreadCount} não lidas`
+                      : 'Notificações'
+                  }
                   aria-expanded={notifOpen}
-                  className="relative rounded-md border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+                  className={`relative flex h-11 w-11 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 lg:h-10 lg:w-10 ${lightFocusRing}`}
                 >
-                  <Bell className="h-4 w-4" />
+                  <Bell className="h-5 w-5" />
                   {unreadCount > 0 && (
-                    <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[10px] font-bold text-white tabular-nums">
-                      {unreadCount}
+                    <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[10px] font-bold text-white tabular-nums">
+                      {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   )}
                 </button>
 
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-[22rem] sm:w-[26rem] max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white shadow-lg z-50 overflow-hidden">
+                  <div className="fixed inset-x-3 top-[4.25rem] z-50 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[26rem]">
                     <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3.5 py-2.5 bg-slate-50">
                       <span className="text-xs font-semibold text-slate-900">
                         Central de Notificações ({unreadCount} não lidas)
@@ -819,10 +874,27 @@ export default function App() {
                   </div>
                 )}
               </div>
+
+              {/* Avatar mobile: abre a gaveta com nome/cargo/empresa e Sair */}
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label={`Abrir menu do usuário ${user.name}`}
+                aria-expanded={sidebarOpen}
+                aria-controls="erp-sidebar"
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full lg:hidden ${lightFocusRing}`}
+              >
+                <UserAvatar name={user.name} />
+              </button>
             </div>
           </header>
 
-          <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto space-y-4">
+          {/* pb extra no mobile para a barra inferior não cobrir o conteúdo */}
+          <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-4 p-4 pb-24 lg:p-6">
+            {/* Título do módulo no mobile (a barra superior mostra a logo) */}
+            <h1 className="font-display text-lg font-semibold text-slate-900 lg:hidden">
+              {currentNav?.label || 'ManutPro ERP'}
+            </h1>
             {company &&
               company.onboardingCompleted === false &&
               (realProfile?.slug === 'admin' || user.isSuperAdmin) && (
@@ -849,6 +921,63 @@ export default function App() {
         </div>
       </div>
 
+      {/*
+        Barra inferior mobile com os atalhos mais usados + Menu (gaveta completa).
+        Só aparece abaixo de lg; o conteúdo tem padding inferior para não ficar coberto.
+      */}
+      <nav
+        aria-label="Atalhos principais"
+        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div className="mx-auto grid max-w-xl grid-flow-col auto-cols-fr">
+          {BOTTOM_NAV.filter((b) => visibleNav.some((n) => n.key === b.key)).map((b) => {
+            const item = NAV_ITEMS.find((n) => n.key === b.key)!;
+            const Icon = item.icon;
+            const active = activeModule === b.key;
+            return (
+              <button
+                key={b.key}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                aria-label={item.label}
+                onClick={() => {
+                  setActiveModule(b.key);
+                  setSidebarOpen(false);
+                }}
+                className={`relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-medium leading-tight ${lightFocusRing} ${
+                  active ? 'text-blue-700' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <span className="relative">
+                  <Icon className="h-5 w-5" />
+                  {b.key === 'notificacoes' && unreadCount > 0 && (
+                    <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-0.5 font-mono text-[9px] font-bold text-white tabular-nums">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
+                </span>
+                <span className="w-full truncate text-center">{b.shortLabel}</span>
+                {active && (
+                  <span aria-hidden="true" className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-blue-600" />
+                )}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Abrir menu completo"
+            aria-expanded={sidebarOpen}
+            aria-controls="erp-sidebar"
+            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-medium leading-tight text-slate-500 hover:text-slate-800 ${lightFocusRing}`}
+          >
+            <Menu className="h-5 w-5" />
+            <span className="w-full truncate text-center">Menu</span>
+          </button>
+        </div>
+      </nav>
+
       {onboardingOpen && company && (
         <OnboardingWizard
           companyName={company.name}
@@ -866,7 +995,7 @@ export default function App() {
         <div
           role="alert"
           aria-live="assertive"
-          className="fixed bottom-4 right-4 z-50 w-[23rem] max-w-[calc(100vw-2rem)] rounded-lg border border-red-700 bg-red-600 p-4 text-white shadow-xl"
+          className="fixed bottom-20 right-4 z-[60] w-[23rem] max-w-[calc(100vw-2rem)] rounded-lg border border-red-700 bg-red-600 p-4 text-white shadow-xl lg:bottom-4"
         >
           <div className="flex items-start gap-3">
             <AlertOctagon className="h-5 w-5 shrink-0 text-white mt-0.5" />
