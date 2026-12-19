@@ -3563,6 +3563,7 @@ export function buildSeedDatabase(): DatabaseState {
       { id: 1, companyId: 1, supplierId: null, supplierName: 'Assistência Técnica Exemplo', title: 'Manutenção externa de compressores', slaHours: 24, startsAt: dateOnlyOffset(-90), endsAt: dateOnlyOffset(275), active: true, deletedAt: null },
     ],
     externalCalls: [],
+    apiKeys: [], webhookEndpoints: [], webhookDeliveries: [], offlineReceipts: [],
     suppliers,
     purchaseRequests,
     failureAnalyses,
@@ -3605,6 +3606,10 @@ function normalizeDbState(db: DatabaseState): DatabaseState {
   if (!Array.isArray(db.instruments)) db.instruments = [];
   if (!Array.isArray(db.serviceContracts)) db.serviceContracts = [];
   if (!Array.isArray(db.externalCalls)) db.externalCalls = [];
+  if (!Array.isArray(db.apiKeys)) db.apiKeys = [];
+  if (!Array.isArray(db.webhookEndpoints)) db.webhookEndpoints = [];
+  if (!Array.isArray(db.webhookDeliveries)) db.webhookDeliveries = [];
+  if (!Array.isArray(db.offlineReceipts)) db.offlineReceipts = [];
   for (const c of db.companies) {
     if (!c.accessCode) c.accessCode = c.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16) || `EMPRESA${c.id}`;
     if (!c.operatorBlocks) c.operatorBlocks = {};
@@ -3710,7 +3715,7 @@ export function buildMinimalDatabase(): DatabaseState {
     purchaseRequests: empty(), failureAnalyses: empty(), tpmTags: empty(),
     tpmAutonomousRoutines: empty(), tpmOpls: empty(), notifications: empty(), auditLogs: empty(),
     learningSuggestions: empty(), companyUnits: empty(), instruments: empty(),
-    serviceContracts: empty(), externalCalls: empty(),
+    serviceContracts: empty(), externalCalls: empty(), apiKeys: empty(), webhookEndpoints: empty(), webhookDeliveries: empty(), offlineReceipts: empty(),
     adminClaimed: false,
   };
 }

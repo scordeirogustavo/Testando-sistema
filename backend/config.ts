@@ -46,3 +46,12 @@ export function validateStrongPassword(password: string): string | null {
   }
   return null;
 }
+
+export interface PendingConfiguration { pending: boolean; missing: string[]; demoModeForbidden: boolean }
+export function pendingConfiguration(env: NodeJS.ProcessEnv = process.env): PendingConfiguration {
+  const missing: string[] = [];
+  if (!env.DATABASE_URL?.trim()) missing.push('DATABASE_URL');
+  if (!env.SESSION_SECRET?.trim() || env.SESSION_SECRET.trim().length < 32) missing.push('SESSION_SECRET');
+  const demoModeForbidden = isProduction(env) && isDemoMode(env);
+  return { pending: missing.length > 0 || demoModeForbidden, missing, demoModeForbidden };
+}

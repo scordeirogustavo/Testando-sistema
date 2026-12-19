@@ -71,6 +71,8 @@ import {
   isLearningEnabled,
   suggestCauseSolution,
 } from './learning.ts';
+import { API_SCOPES, WEBHOOK_EVENTS, createApiKeyValue, createWebhookSecret, deliverWebhook, emitWebhook, hashSecret, timingSafeEqualText, validWebhookUrl } from './integrations.ts';
+import { buildReliabilityPanel } from './reliabilityPanel.ts';
 import type {
   Asset,
   Company,
@@ -98,6 +100,8 @@ import type {
   UserNotificationPreferences,
   WorkOrder,
   WorkOrderStatus,
+  ApiScope,
+  WebhookEvent,
 } from './types.ts';
 
 // Login rate limit: 5 failures per e-mail lock further attempts for 15 minutes.
@@ -871,6 +875,86 @@ export function createApiRouter(): express.Router {
       features: effectiveFeatures(user, profile),
       mustChangePassword: false,
     });
+  });
+
+
+  // API pública por chave da empresa (escopos, hash, revogação e auditoria).
+  const requireApiKey = (scope: ApiScope) => (req: express.Request, res: express.Response, next: express.NextFunction): void => {
+    const db = getDb();
+    const raw = String(req.headers['x-api-key'] || '').trim()
+      || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    if (!raw.startsWith('dsp_live_')) { res.status(401).json({ error: 'Chave de API inválida.' }); return; }
+    const hash = hashSecret(raw);
+    const key = db.apiKeys.find((k) => !k.deletedAt && !k.revokedAt && timingSafeEqualText(k.keyHash, hash));
+    if (!key || (key.expiresAt && new Date(key.expiresAt).getTime() < Date.now())) {
+      res.status(401).json({ error: 'Chave de API inválida, expirada ou revogada.' }); return;
+    }
+    if (!key.scopes.includes(scope)) { res.status(403).json({ error: `Escopo ${scope} não liberado para esta chave.` }); return; }
+    const company = db.companies.find((c) => c.id === key.companyId && !c.deletedAt);
+    if (!company || ['suspensa','cancelada','inadimplente'].includes(company.status)) {
+      res.status(403).json({ error: 'Empresa indisponível para integração.' }); return;
+    }
+    key.lastUsedAt = new Date().toISOString();
+    appendAudit({ id: key.createdByUserId, name: `API ${key.name}`, companyId: key.companyId }, 'api_keys', key.id, 'auth', `API ${key.name} usada (${scope})`, null, null, key.companyId);
+    (req as express.Request & { apiCompanyId?: number }).apiCompanyId = key.companyId;
+    saveDb(); next();
+  };
+  const apiCompanyId = (req: express.Request) => (req as express.Request & { apiCompanyId?: number }).apiCompanyId ?? 0;
+  router.get('/public/v1/openapi.json', (_req, res) => res.json({
+    openapi: '3.0.3', info: { title: 'Disponzo API', version: '1.0.0' },
+    servers: [{ url: '/api/public/v1' }],
+    components: { securitySchemes: { ApiKeyAuth: { type: 'apiKey', in: 'header', name: 'X-API-Key' } } },
+    security: [{ ApiKeyAuth: [] }],
+    paths: {
+      '/assets': { get: { summary: 'Equipamentos da empresa', responses: { '200': { description: 'OK' } } } },
+      '/work-orders': { get: { summary: 'Ordens de serviço', responses: { '200': { description: 'OK' } } },
+        post: { summary: 'Criar OS', responses: { '201': { description: 'Criada' } } } },
+      '/parts': { get: { summary: 'Peças e saldos', responses: { '200': { description: 'OK' } } } },
+      '/preventives': { get: { summary: 'Planos preventivos', responses: { '200': { description: 'OK' } } } },
+      '/reliability': { get: { summary: 'Painel de confiabilidade', responses: { '200': { description: 'OK' } } } },
+    },
+    'x-scopes': API_SCOPES, 'x-webhook-events': WEBHOOK_EVENTS,
+    'x-webhook-signature': 'X-Disponzo-Signature: sha256=HMAC_SHA256(sha256(segredo), timestamp + "." + corpo)',
+  }));
+  router.get('/public/v1/assets', requireApiKey('assets:read'), (req, res) => {
+    const companyId = apiCompanyId(req);
+    res.json({ data: getActiveAssets(getDb(), companyId).map((a) => ({ id:a.id, tag:a.tag, name:a.name, status:a.status, criticality:a.criticality, location:a.location, hourMeter:a.hourMeter ?? a.operatingHours })) });
+  });
+  router.get('/public/v1/work-orders', requireApiKey('work_orders:read'), (req, res) => {
+    const companyId = apiCompanyId(req);
+    res.json({ data: getActiveOrders(getDb(), companyId).slice(0, 500).map((w) => ({ id:w.id, code:w.code, assetId:w.assetId, description:w.description, type:w.orderType, priority:w.priority, status:w.status, scheduledAt:w.scheduledAt || w.dueDate, completedAt:w.completedAt, totalCost:w.totalCost })) });
+  });
+  router.post('/public/v1/work-orders', requireApiKey('work_orders:create'), (req, res) => {
+    const db = getDb(); const companyId = apiCompanyId(req);
+    const body = req.body as { assetId?: number; assetTag?: string; description?: string; priority?: WorkOrder['priority']; scheduledAt?: string };
+    const asset = db.assets.find((a) => !a.deletedAt && a.companyId === companyId && (a.id === Number(body.assetId) || (body.assetTag && a.tag.toUpperCase() === body.assetTag.toUpperCase())));
+    if (!asset || !body.description?.trim()) { res.status(400).json({ error: 'Informe assetId ou assetTag válido e description.' }); return; }
+    const id = nextId(db.workOrders); const code = `OS-${String(id).padStart(4,'0')}`; const now = new Date().toISOString();
+    const created: WorkOrder = { id, companyId, code, assetId: asset.id, requestId:null, requesterId:null, responsibleId:null, specialtyId:1,
+      orderType:'corretiva_planejada', priority: body.priority || 'media', status: body.scheduledAt ? 'programada' : 'aberta',
+      description: body.description.trim(), teamName:'Equipe Manutenção', dueDate: body.scheduledAt || new Date(Date.now()+3*86400000).toISOString(),
+      scheduledAt: body.scheduledAt, estimatedHours:2, actualHours:0, downtimeHours:0, symptom:'', failureMode:'', rootCause:'', actionTaken:'',
+      noPartsUsedConfirmed:false, laborCost:0, partsCost:0, thirdPartyCost:0, totalCost:0, openedAt:now, completedAt:null, deletedAt:null };
+    db.workOrders.push(created);
+    const base = nextId(db.workOrderChecklistItems);
+    db.workOrderChecklistItems.push(
+      { id:base, companyId, workOrderId:id, label:'Bloqueio e etiquetagem LOTO executados', checked:false, evidencePhotoUrl:'', sortOrder:1 },
+      { id:base+1, companyId, workOrderId:id, label:'Execução técnica e limpeza da área', checked:false, evidencePhotoUrl:'', sortOrder:2 },
+      { id:base+2, companyId, workOrderId:id, label:'Teste funcional e liberação operacional', checked:false, evidencePhotoUrl:'', sortOrder:3 });
+    notifyInternal(db, { companyId, type:'os_atribuida', title:`OS criada via API · ${code}`, message: created.description, targetEntityId:id, assetId:asset.id, targetRoles:['admin','gestor','pcm','supervisor'] });
+    appendAudit({ id:0, name:'API pública', companyId }, 'work_orders', id, 'create', `OS ${code} criada via API`, null, null, companyId);
+    emitWebhook(db, companyId, 'work_order.created', { workOrderId:id, code, assetId:asset.id, status:created.status, source:'api' });
+    saveDb(); res.status(201).json({ data:{ id, code, assetId:asset.id, status:created.status } });
+  });
+  router.get('/public/v1/parts', requireApiKey('parts:read'), (req, res) => {
+    res.json({ data: getActiveParts(getDb(), apiCompanyId(req)).map((p) => ({ id:p.id, code:p.code, description:p.description, unit:p.unit, balance:p.balance, minStock:p.minStock })) });
+  });
+  router.get('/public/v1/preventives', requireApiKey('preventives:read'), (req, res) => {
+    const companyId = apiCompanyId(req);
+    res.json({ data: getDb().preventivePlans.filter((p) => !p.deletedAt && p.companyId === companyId).map((p) => ({ id:p.id, code:p.code, assetId:p.assetId, title:p.title, nextExecutionAt:p.nextExecutionAt, nextHourMeter:p.nextHourMeter ?? null, active:p.active })) });
+  });
+  router.get('/public/v1/reliability', requireApiKey('reliability:read'), (req, res) => {
+    res.json({ data: buildReliabilityPanel(getDb(), apiCompanyId(req)) });
   });
 
   // Todas as rotas abaixo exigem autenticação
@@ -3447,6 +3531,7 @@ export function createApiRouter(): express.Router {
     emitWorkOrderEventNotifications(db, created, asset, { isNew: true });
 
     appendAudit(req.auth!.user, 'work_orders', id, 'create', `OS ${code} aberta`, null, created);
+    emitWebhook(db, tenantId, 'work_order.created', { workOrderId: id, code, assetId: created.assetId, status, priority: created.priority });
     saveDb();
     res.status(201).json({ workOrder: created });
   });
@@ -3769,7 +3854,7 @@ export function createApiRouter(): express.Router {
     db.stockMovements.push(movement);
 
     emitLowStockNotification(db, part);
-
+    if (part.balance <= part.minStock) emitWebhook(db, getTenantId(req), 'stock.low', { partId: part.id, code: part.code, balance: part.balance, minStock: part.minStock });
     recalculateOrder(db, wo);
     syncAbcClasses(db);
     appendAudit(req.auth!.user, 'stock_movements', movement.id, 'create', `${movement.notes} (${qty} ${part.unit})`);
@@ -4451,6 +4536,7 @@ export function createApiRouter(): express.Router {
     }
 
     emitLowStockNotification(db, part);
+    if (part.balance <= part.minStock) emitWebhook(db, getTenantId(req), 'stock.low', { partId: part.id, code: part.code, balance: part.balance, minStock: part.minStock });
     syncAbcClasses(db);
     appendAudit(req.auth!.user, 'stock_movements', movement.id, 'create', `${movementType} de ${qty} ${part.unit} em ${part.code}`);
     saveDb();
@@ -4929,6 +5015,11 @@ export function createApiRouter(): express.Router {
       areas: db.areas.filter((a) => !a.deletedAt && a.companyId === companyId),
       assets,
     });
+  });
+
+  router.get('/reliability/panel', requirePermission('indicadores', 'view'), (req: AuthedRequest, res) => {
+    const company = requireTenant(req, res); if (!company) return;
+    res.json(buildReliabilityPanel(getDb(), company.id));
   });
 
   router.post('/reliability/analyses', requirePermission('indicadores', 'create'), (req: AuthedRequest, res) => {
@@ -6215,6 +6306,7 @@ export function createApiRouter(): express.Router {
     });
     auditAs(req, 'work_orders', wo.id, 'status',
       `Parecer técnico da ${wo.code} registrado e OS concluída por ${user.name}`);
+    emitWebhook(db, company.id, 'work_order.completed', { workOrderId: wo.id, code: wo.code, assetId: wo.assetId, completedAt: wo.completedAt, totalCost: wo.totalCost, downtimeHours: wo.downtimeHours });
     saveDb();
     res.json({ workOrder: enrichWorkOrder(db, wo) });
   });
@@ -6992,29 +7084,215 @@ export function createApiRouter(): express.Router {
     });
   });
 
+  const canManageIntegrations = (req: AuthedRequest) => isOwnerReq(req)
+    || (req.auth!.profile.slug === 'admin' && userHasFeature(getDb(), req.auth!.user, 'gerenciar_usuarios'));
+  const sanitizeApiKey = (k: DatabaseState['apiKeys'][number]) => ({ id:k.id, name:k.name, prefix:k.prefix, scopes:k.scopes, createdByName:k.createdByName, createdAt:k.createdAt, lastUsedAt:k.lastUsedAt ?? null, expiresAt:k.expiresAt ?? null, revokedAt:k.revokedAt ?? null });
+  const sanitizeWebhook = (w: DatabaseState['webhookEndpoints'][number]) => ({ id:w.id, name:w.name, url:w.url, events:w.events, active:w.active, createdByName:w.createdByName, createdAt:w.createdAt, lastDeliveryAt:w.lastDeliveryAt ?? null, lastStatus:w.lastStatus ?? null });
+
   router.get('/integrations', (req: AuthedRequest, res) => {
-    if (!isOwnerReq(req)) {
-      const company = requireTenant(req, res);
-      if (!company) return;
-    }
+    const db = getDb();
+    const company = requireTenant(req, res); if (!company) return;
+    const keys = db.apiKeys.filter((k) => !k.deletedAt && k.companyId === company.id);
+    const hooks = db.webhookEndpoints.filter((w) => !w.deletedAt && w.companyId === company.id);
     res.json({
+      canManage: canManageIntegrations(req),
+      scopes: API_SCOPES, events: WEBHOOK_EVENTS,
+      apiKeys: canManageIntegrations(req) ? keys.map(sanitizeApiKey) : [],
+      webhooks: canManageIntegrations(req) ? hooks.map(sanitizeWebhook) : [],
+      deliveries: canManageIntegrations(req) ? db.webhookDeliveries.filter((d) => !d.deletedAt && d.companyId === company.id).slice(-50).reverse().map((d) => ({ id:d.id, endpointId:d.endpointId, event:d.event, status:d.status, attempts:d.attempts, responseStatus:d.responseStatus, error:d.error, createdAt:d.createdAt, deliveredAt:d.deliveredAt })) : [],
       items: [
-        {
-          key: 'erp_externo', label: 'ERP externo', status: 'nao_conectado',
-          description: 'Integração futura com ERP da empresa. Nenhuma conexão ativa.',
-        },
-        {
-          key: 'sensores_iot', label: 'Sensores IoT', status: 'nao_conectado',
-          description: 'Leituras reais de vibração/temperatura. Hoje o sensor é apenas simulado.',
-        },
-        {
-          key: 'api_publica', label: 'API pública / webhooks', status: 'nao_conectado',
-          description: 'Integração futura via API. Nenhuma chave emitida.',
-        },
+        { key:'api_publica', label:'API pública', status: keys.some((k) => !k.revokedAt) ? 'conectado' : 'nao_conectado', description:'Chaves por empresa com escopos, hash, expiração, revogação e auditoria. Documentação em /api/public/v1/openapi.json.' },
+        { key:'webhooks', label:'Webhooks', status: hooks.some((w) => w.active) ? 'conectado' : 'nao_conectado', description:'Eventos assinados de OS criada/concluída, preventiva vencendo e estoque baixo.' },
+        { key:'erp_externo', label:'ERP externo', status:'nao_conectado', description:'Conecte via API/webhooks; nenhum ERP específico está ligado automaticamente.' },
+        { key:'sensores_iot', label:'Sensores IoT', status:'nao_conectado', description:'Sensores reais ainda não conectados; a simulação continua rotulada como simulação.' },
       ],
     });
   });
+  router.post('/integrations/api-keys', (req: AuthedRequest, res) => {
+    const db = getDb(); const company = requireTenant(req, res); if (!company) return;
+    if (!canManageIntegrations(req)) { res.status(403).json({ error:'Somente a conta principal ou o dono gerenciam integrações.' }); return; }
+    const body = req.body as { name?: string; scopes?: string[]; expiresAt?: string | null };
+    const scopes = (body.scopes ?? []).filter((s): s is ApiScope => (API_SCOPES as string[]).includes(s));
+    if (!body.name?.trim() || !scopes.length) { res.status(400).json({ error:'Informe nome e ao menos um escopo válido.' }); return; }
+    const generated = createApiKeyValue();
+    const key = { id: nextId(db.apiKeys), companyId: company.id, name: body.name.trim().slice(0,80), prefix: generated.prefix,
+      keyHash: generated.keyHash, scopes, createdByUserId: req.auth!.user.id, createdByName: req.auth!.user.name,
+      createdAt: new Date().toISOString(), lastUsedAt:null, expiresAt: body.expiresAt || null, revokedAt:null, deletedAt:null };
+    db.apiKeys.push(key);
+    auditAs(req, 'api_keys', key.id, 'create', `Chave de API ${key.name} criada por ${req.auth!.user.name}`);
+    saveDb(); res.status(201).json({ apiKey: sanitizeApiKey(key), secret: generated.value, warning:'Guarde agora: a chave completa não será mostrada novamente.' });
+  });
+  router.delete('/integrations/api-keys/:id', (req: AuthedRequest, res) => {
+    const db = getDb(); const company = requireTenant(req, res); if (!company) return;
+    if (!canManageIntegrations(req)) { res.status(403).json({ error:'Somente a conta principal ou o dono gerenciam integrações.' }); return; }
+    const key = db.apiKeys.find((k) => k.id === Number(req.params.id) && !k.deletedAt && k.companyId === company.id);
+    if (!key) { res.status(404).json({ error:'Chave não encontrada.' }); return; }
+    key.revokedAt = new Date().toISOString();
+    auditAs(req, 'api_keys', key.id, 'update', `Chave de API ${key.name} revogada por ${req.auth!.user.name}`);
+    saveDb(); res.json({ apiKey: sanitizeApiKey(key) });
+  });
+  router.post('/integrations/webhooks', (req: AuthedRequest, res) => {
+    const db = getDb(); const company = requireTenant(req, res); if (!company) return;
+    if (!canManageIntegrations(req)) { res.status(403).json({ error:'Somente a conta principal ou o dono gerenciam integrações.' }); return; }
+    const body = req.body as { name?: string; url?: string; events?: string[] };
+    const events = (body.events ?? []).filter((e): e is WebhookEvent => (WEBHOOK_EVENTS as string[]).includes(e));
+    const url = body.url ? validWebhookUrl(body.url.trim()) : null;
+    if (!body.name?.trim() || !url || !events.length) { res.status(400).json({ error:'Informe nome, URL válida (HTTPS em produção) e ao menos um evento.' }); return; }
+    const generated = createWebhookSecret();
+    const hook = { id: nextId(db.webhookEndpoints), companyId: company.id, name: body.name.trim().slice(0,80), url: url.toString(),
+      secretHash: generated.secretHash, events, active:true, createdByUserId:req.auth!.user.id, createdByName:req.auth!.user.name,
+      createdAt:new Date().toISOString(), lastDeliveryAt:null, lastStatus:null, deletedAt:null };
+    db.webhookEndpoints.push(hook);
+    auditAs(req, 'webhook_endpoints', hook.id, 'create', `Webhook ${hook.name} criado por ${req.auth!.user.name}`);
+    saveDb(); res.status(201).json({ webhook: sanitizeWebhook(hook), secret: generated.value, warning:'Guarde o segredo agora; ele não será mostrado novamente.' });
+  });
+  router.patch('/integrations/webhooks/:id', (req: AuthedRequest, res) => {
+    const db = getDb(); const company = requireTenant(req, res); if (!company) return;
+    if (!canManageIntegrations(req)) { res.status(403).json({ error:'Somente a conta principal ou o dono gerenciam integrações.' }); return; }
+    const hook = db.webhookEndpoints.find((w) => w.id === Number(req.params.id) && !w.deletedAt && w.companyId === company.id);
+    if (!hook) { res.status(404).json({ error:'Webhook não encontrado.' }); return; }
+    if (typeof req.body?.active === 'boolean') hook.active = req.body.active;
+    auditAs(req, 'webhook_endpoints', hook.id, 'update', `Webhook ${hook.name} ${hook.active ? 'ativado' : 'desativado'} por ${req.auth!.user.name}`);
+    saveDb(); res.json({ webhook: sanitizeWebhook(hook) });
+  });
+  router.delete('/integrations/webhooks/:id', (req: AuthedRequest, res) => {
+    const db = getDb(); const company = requireTenant(req, res); if (!company) return;
+    if (!canManageIntegrations(req)) { res.status(403).json({ error:'Somente a conta principal ou o dono gerenciam integrações.' }); return; }
+    const hook = db.webhookEndpoints.find((w) => w.id === Number(req.params.id) && !w.deletedAt && w.companyId === company.id);
+    if (!hook) { res.status(404).json({ error:'Webhook não encontrado.' }); return; }
+    hook.deletedAt = new Date().toISOString(); hook.active = false;
+    auditAs(req, 'webhook_endpoints', hook.id, 'delete', `Webhook ${hook.name} removido por ${req.auth!.user.name}`);
+    saveDb(); res.json({ ok:true });
+  });
+  router.post('/integrations/webhooks/:id/test', async (req: AuthedRequest, res) => {
+    const db = getDb(); const company = requireTenant(req, res); if (!company) return;
+    if (!canManageIntegrations(req)) { res.status(403).json({ error:'Somente a conta principal ou o dono gerenciam integrações.' }); return; }
+    const hook = db.webhookEndpoints.find((w) => w.id === Number(req.params.id) && !w.deletedAt && w.companyId === company.id && w.active);
+    if (!hook) { res.status(404).json({ error:'Webhook ativo não encontrado.' }); return; }
+    emitWebhook(db, company.id, hook.events[0], { test:true, message:'Teste de integração Disponzo' });
+    saveDb(); await flushDb();
+    const delivery = [...db.webhookDeliveries].reverse().find((d) => d.endpointId === hook.id);
+    if (delivery && delivery.status === 'pending') await deliverWebhook(db, delivery.id);
+    res.json({ delivery });
+  });
+  router.post('/integrations/webhooks/check-due', (req: AuthedRequest, res) => {
+    const db = getDb(); const company = requireTenant(req, res); if (!company) return;
+    if (!canManageIntegrations(req)) { res.status(403).json({ error:'Somente a conta principal ou o dono gerenciam integrações.' }); return; }
+    const horizon = new Date(Date.now() + 7*86400000).toISOString().slice(0,10);
+    const due = db.preventivePlans.filter((p) => !p.deletedAt && p.companyId === company.id && p.active && p.nextExecutionAt.slice(0,10) <= horizon);
+    let emitted = 0;
+    for (const plan of due) {
+      const dedupe = `${plan.id}:${plan.nextExecutionAt.slice(0,10)}`;
+      if (db.webhookDeliveries.some((d) => d.companyId === company.id && d.event === 'preventive.due' && (d.payload.data as any)?.dedupeKey === dedupe)) continue;
+      emitWebhook(db, company.id, 'preventive.due', { dedupeKey:dedupe, planId:plan.id, code:plan.code, assetId:plan.assetId, nextExecutionAt:plan.nextExecutionAt });
+      emitted += 1;
+    }
+    auditAs(req, 'webhook_endpoints', company.id, 'status', `Verificação de preventivas vencendo por ${req.auth!.user.name}: ${emitted} evento(s)`);
+    saveDb(); res.json({ due: due.length, emitted });
+  });
+  router.post('/integrations/webhook-deliveries/:id/retry', async (req: AuthedRequest, res) => {
+    const db = getDb(); const company = requireTenant(req, res); if (!company) return;
+    if (!canManageIntegrations(req)) { res.status(403).json({ error:'Somente a conta principal ou o dono gerenciam integrações.' }); return; }
+    const delivery = db.webhookDeliveries.find((d) => d.id === Number(req.params.id) && !d.deletedAt && d.companyId === company.id);
+    if (!delivery) { res.status(404).json({ error:'Entrega não encontrada.' }); return; }
+    delivery.status = 'pending'; await deliverWebhook(db, delivery.id); saveDb();
+    res.json({ delivery });
+  });
 
+  // Sincronização offline idempotente das ações do mecânico.
+  router.post('/offline/sync', async (req: AuthedRequest, res) => {
+    const db = getDb(); const company = requireTenant(req, res); if (!company) return;
+    const { user } = req.auth!;
+    const mutations = Array.isArray(req.body?.mutations) ? req.body.mutations.slice(0, 50) : [];
+    if (!mutations.length) { res.status(400).json({ error:'Nenhuma ação offline para sincronizar.' }); return; }
+    const results: Array<Record<string, unknown>> = [];
+    for (const raw of mutations) {
+      const m = raw as { clientMutationId?: string; action?: string; workOrderId?: number; payload?: Record<string, any>; clientCreatedAt?: string };
+      const clientMutationId = String(m.clientMutationId || '').slice(0, 100);
+      const action = String(m.action || '');
+      const wo = db.workOrders.find((w) => w.id === Number(m.workOrderId) && !w.deletedAt && w.companyId === company.id);
+      if (!clientMutationId || !wo) { results.push({ clientMutationId, status:'rejected', message:'Ação ou OS inválida.' }); continue; }
+      const existing = db.offlineReceipts.find((r) => r.companyId === company.id && r.clientMutationId === clientMutationId);
+      if (existing) { results.push({ clientMutationId, status: existing.status, message: existing.message, duplicate:true }); continue; }
+      let status: 'applied'|'conflict'|'rejected' = 'applied'; let message = 'Sincronizado.';
+      const clientTime = m.clientCreatedAt && !Number.isNaN(Date.parse(m.clientCreatedAt))
+        && Date.parse(m.clientCreatedAt) <= Date.now() + 5*60000
+        && Date.parse(m.clientCreatedAt) >= Date.now() - 14*86400000
+        ? new Date(m.clientCreatedAt).toISOString() : new Date().toISOString();
+      const payload = m.payload ?? {};
+      try {
+        if (action.startsWith('execution.')) {
+          const act = action.split('.')[1];
+          if (!isOwnerReq(req) && (req.auth!.profile.slug !== 'tecnico' || !userHasFeature(db, user, 'executar_servico'))) throw new Error('Somente o mecânico executa o serviço.');
+          if (act === 'start') {
+            if (wo.executionStartedAt && !wo.executionFinishedAt) { status='conflict'; message='Serviço já iniciado no servidor.'; }
+            else if (['concluida','cancelada','aguardando_parecer'].includes(wo.status)) { status='conflict'; message=`OS em ${wo.status}; início offline não aplicado.`; }
+            else {
+              const critical = wo.priority === 'emergencial' || wo.orderType === 'corretiva_emergencial' || payload.safetyPermit?.critical === true;
+              if (critical && !(payload.safetyPermit?.loto && payload.safetyPermit?.epi && payload.safetyPermit?.areaIsolated)) throw new Error('OS crítica exige LOTO, EPI e área isolada.');
+              if (!isOwnerReq(req) && wo.responsibleId != null && !isResponsibleFor(db, user, wo) && payload.confirmAssume !== true) { status='conflict'; message='OS atribuída a outro responsável; confirme para assumir.'; }
+              else {
+                if (!isOwnerReq(req) && wo.responsibleId != null && !isResponsibleFor(db, user, wo)) wo.responsibleId = technicianOfUser(db,user,company.id)?.id ?? user.id;
+                wo.executionStartedAt = clientTime; wo.executionFinishedAt = null; wo.executionPauses = [];
+                wo.executedByUserId = user.id; wo.executedByName = user.name; wo.status = 'em_execucao';
+                if (payload.safetyPermit) wo.safetyPermit = { critical, loto:Boolean(payload.safetyPermit.loto), epi:Boolean(payload.safetyPermit.epi), areaIsolated:Boolean(payload.safetyPermit.areaIsolated), confirmedByUserId:user.id, confirmedByName:user.name, confirmedAt:clientTime };
+              }
+            }
+          } else {
+            if (!canActOnExecution(db, req, wo, 'executar_servico')) throw new Error('Somente o mecânico que está executando pode continuar.');
+            if (act === 'pause') {
+              if (wo.status !== 'em_execucao') { status='conflict'; message='OS não está em execução no servidor.'; }
+              else if (!String(payload.reason || '').trim()) throw new Error('Motivo da pausa obrigatório.');
+              else { wo.executionPauses = wo.executionPauses ?? []; wo.executionPauses.push({ pausedAt:clientTime, resumedAt:null, reason:String(payload.reason).trim(), byUserId:user.id, byName:user.name }); wo.status='pausada'; }
+            } else if (act === 'resume') {
+              if (wo.status !== 'pausada') { status='conflict'; message='OS não está pausada no servidor.'; }
+              else { const open=[...(wo.executionPauses??[])].reverse().find((x)=>!x.resumedAt); if(open) open.resumedAt=clientTime; wo.status='em_execucao'; }
+            } else if (act === 'finish') {
+              const checklist=db.workOrderChecklistItems.filter((c)=>c.workOrderId===wo.id);
+              if (!wo.executionStartedAt || wo.executionFinishedAt || !['em_execucao','pausada'].includes(wo.status)) { status='conflict'; message='OS não está em execução no servidor.'; }
+              else if (checklist.some((c)=>!c.checked)) { status='conflict'; message='Checklist incompleto no servidor; finalize depois de sincronizar os itens.'; }
+              else { const open=[...(wo.executionPauses??[])].reverse().find((x)=>!x.resumedAt); if(open) open.resumedAt=clientTime; wo.executionFinishedAt=clientTime; wo.status='aguardando_parecer'; recalculateOrder(db,wo); wo.actualHours=executionHours(wo); }
+            } else throw new Error('Ação offline inválida.');
+          }
+        } else if (action === 'checklist') {
+          if (!canActOnExecution(db, req, wo, 'checklist')) throw new Error('Somente o mecânico executando marca o checklist.');
+          const item=db.workOrderChecklistItems.find((c)=>c.id===Number(payload.itemId)&&c.workOrderId===wo.id);
+          if (!item || !wo.executionStartedAt || wo.executionFinishedAt) { status='conflict'; message='Checklist não pode ser alterado no estado atual.'; }
+          else item.checked = Boolean(payload.checked);
+        } else if (action === 'photo') {
+          if (!canActOnExecution(db, req, wo, 'executar_servico')) throw new Error('Somente o mecânico responsável anexa foto.');
+          if (!['defeito','servico_pronto','evidencia'].includes(payload.kind) || !validImageDataUrl(payload.dataUrl)) throw new Error('Foto offline inválida.');
+          wo.photos = wo.photos ?? [];
+          if (wo.photos.length >= 12) { status='conflict'; message='Limite de fotos atingido.'; }
+          else wo.photos.push({ id:clientMutationId, kind:payload.kind, dataUrl:payload.dataUrl, byUserId:user.id, byName:user.name, createdAt:clientTime });
+        } else if (action === 'report') {
+          if (!canActOnExecution(db, req, wo, 'parecer_tecnico')) throw new Error('Somente o mecânico que executou dá o parecer.');
+          if (!wo.executionFinishedAt || wo.status === 'concluida') { status='conflict'; message='OS não está aguardando parecer no servidor.'; }
+          else if (!String(payload.technicalReport || '').trim() || !payload.signature?.receiverName?.trim() || !validImageDataUrl(payload.signature?.dataUrl)) throw new Error('Parecer e assinatura obrigatórios.');
+          else {
+            const netParts=db.stockMovements.filter((x)=>x.workOrderId===wo.id).reduce((sum,x)=>x.movementType==='saida_os'?sum+x.quantity:x.movementType==='devolucao'?sum-x.quantity:sum,0);
+            if (netParts <= 0 && payload.noPartsUsedConfirmed !== true && !wo.noPartsUsedConfirmed) throw new Error('Registre peças ou confirme nenhum material.');
+            wo.technicalReport=String(payload.technicalReport).trim(); wo.actionTaken=wo.technicalReport;
+            wo.reportByUserId=user.id; wo.reportByName=user.name;
+            if (payload.failureCode && (FAILURE_CODES as readonly string[]).includes(payload.failureCode)) wo.failureCode=payload.failureCode;
+            if (Array.isArray(payload.fiveWhys)) wo.fiveWhys=payload.fiveWhys.slice(0,5).map((x:unknown)=>String(x).slice(0,500));
+            wo.noPartsUsedConfirmed = payload.noPartsUsedConfirmed === true || Boolean(wo.noPartsUsedConfirmed);
+            wo.signature={ receiverName:String(payload.signature.receiverName).trim(), dataUrl:payload.signature.dataUrl, signedAt:clientTime, recordedByUserId:user.id, recordedByName:user.name };
+            wo.status='concluida'; wo.completedAt=clientTime; recalculateOrder(db,wo); wo.actualHours=executionHours(wo);
+            emitWebhook(db, company.id, 'work_order.completed', { workOrderId:wo.id, code:wo.code, assetId:wo.assetId, completedAt:wo.completedAt, offline:true });
+          }
+        } else throw new Error('Ação offline inválida.');
+      } catch (error) {
+        status='rejected'; message=error instanceof Error ? error.message : 'Ação recusada.';
+      }
+      const receipt={ id:nextId(db.offlineReceipts), companyId:company.id, clientMutationId, userId:user.id, userName:user.name,
+        action, workOrderId:wo.id, status, message, clientCreatedAt:clientTime, receivedAt:new Date().toISOString(), deletedAt:null };
+      db.offlineReceipts.push(receipt);
+      if (status === 'applied') auditAs(req, 'work_orders', wo.id, 'status', `Ação offline ${action} da ${wo.code} sincronizada por ${user.name}`);
+      results.push({ clientMutationId, status, message, workOrder: enrichWorkOrder(db, wo) });
+    }
+    saveDb(); res.json({ results });
+  });
 
   return router;
 }

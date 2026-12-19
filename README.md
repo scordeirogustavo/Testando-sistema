@@ -55,7 +55,7 @@ Ao entrar com qualquer usuário de uma empresa cliente (ou quando o dono clica e
 - **Dono superadministrador auditado** dentro de qualquer empresa + **recuperação de acesso** (senha temporária de exibição única com troca obrigatória, reativar conta principal, desbloquear empresa, restaurar permissões) para quando o cliente perde o acesso.
 - **Tela simples do operador** × tela completa da administração, com blocos extras configuráveis pelo administrador; ajuda recolhida em ícones **?** e central de Ajuda com busca.
 - **Reagendamento** com motivo obrigatório e histórico; o autor de qualquer alteração é sempre o usuário logado, nunca selecionável.
-- Preventiva por horímetro, código de falha, 5 porquês, parada de máquina, custo por equipamento, aderência à programação, múltiplas unidades, garantias, contratos de terceiros com SLA, importação CSV com prévia, sensores **simulados** rotulados como simulação, relatório imprimível, painel de TV, auditoria geral, exportações CSV e tela de integrações futuras (sem fingir conexão real).
+- Preventiva por horímetro, código de falha, 5 porquês, parada de máquina, custo por equipamento, aderência à programação, múltiplas unidades, garantias, contratos de terceiros com SLA, importação CSV com prévia, sensores **simulados** rotulados como simulação, relatório imprimível, painel de TV, auditoria geral e exportações CSV.
 
 ## Importar no Google AI Studio
 
@@ -63,7 +63,7 @@ Ao entrar com qualquer usuário de uma empresa cliente (ou quando o dono clica e
 2. Autorize o acesso e selecione o repositório **Testando-sistema**.
 3. Depois de alterar por lá, envie de volta ao GitHub pelo painel de sincronização; não edite nos dois lugares ao mesmo tempo.
 
-Limitação honesta: o sistema real exige PostgreSQL (`DATABASE_URL`) e `SESSION_SECRET`; ele pode não rodar direto dentro do AI Studio como um protótipo sem banco. Para testar o produto de verdade, publique numa hospedagem com banco (ex.: Vercel + Supabase) e configure as variáveis abaixo. Offline de verdade, integração real com ERP/sensores, SSO, cobrança automática, RLS/backup testado e LGPD/contrato são etapas de publicação, ainda não incluídas.
+Sem `DATABASE_URL`/`SESSION_SECRET`, o Disponzo sobe em **modo de configuração pendente**: mostra a página com aviso claro e responde `503` em toda a API, sem login, dados, segredos ou fallback JSON. Para testar o produto de verdade, conecte PostgreSQL e cadastre as variáveis no painel seguro da hospedagem/AI Studio.
 
 ## Como Cadastrar uma Nova Empresa Cliente
 
@@ -92,7 +92,7 @@ Com `DEMO_MODE=false` (produção), nenhuma conta de demonstração é listada n
 
 Os dados **não** ficam mais em arquivo JSON local. O sistema exige PostgreSQL via `DATABASE_URL` (Supabase, Neon ou PostgreSQL próprio) e para com erro claro se a variável não estiver configurada.
 
-- Migrações: `database/migrations/001_postgres_relational.sql`, `002_learning_suggestions.sql` e `003_disponzo_preview.sql` (unidades, instrumentos, contratos SLA e chamados externos). Cada coleção do domínio é uma tabela relacional; tabelas de cliente têm `company_id NOT NULL` com chave estrangeira para `companies(id)` e índice por empresa. Campos extensos do domínio ficam em `data JSONB`, com `id`, `company_id` e `deleted_at` como colunas reais e checks de consistência.
+- Migrações: `database/migrations/001_postgres_relational.sql`, `002_learning_suggestions.sql` e `003_disponzo_preview.sql` (unidades, instrumentos, contratos SLA e chamados externos) e `004_integrations_offline.sql` (chaves de API, webhooks, entregas e recibos offline). Cada coleção do domínio é uma tabela relacional; tabelas de cliente têm `company_id NOT NULL` com chave estrangeira para `companies(id)` e índice por empresa. Campos extensos do domínio ficam em `data JSONB`, com `id`, `company_id` e `deleted_at` como colunas reais e checks de consistência.
 - Limitação conhecida desta etapa: as rotas ainda operam sobre o estado carregado em memória e cada mutação HTTP é gravada numa transação PostgreSQL antes da resposta. Isso garante durabilidade e isolamento por `company_id`, mas ainda não é o desenho final de consultas SQL por rota nem substitui RLS no Supabase. Antes de escalar para muitos clientes simultâneos, migrar as consultas críticas para SQL e ativar RLS como segunda trava.
 - Rodar migrações manualmente: `npm run db:migrate`
 - Seed de demonstração (manual, proibido em produção e substitui o estado atual): `DEMO_MODE=true npm run db:seed:demo`
@@ -107,6 +107,7 @@ Veja `.env.example`. Obrigatórias em produção:
 - `DEMO_MODE=false`: em produção. `true` só para demonstração com dados fictícios; o servidor recusa `DEMO_MODE=true` com `NODE_ENV=production`.
 - `NODE_ENV=production`, `PORT` e `APP_URL` conforme a hospedagem.
 - `VITE_CONTACT_EMAIL` (opcional, build): e-mail comercial que recebe as solicitações de demonstração da página inicial.
+- `DATABASE_CONNECTION_TIMEOUT_MS` e `DATABASE_QUERY_TIMEOUT_MS` (opcionais): timeouts do PostgreSQL; padrões 10000 e 30000.
 
 ## Rodar e Testar
 
@@ -175,3 +176,29 @@ de cliente para fora:
 - A qualidade depende do registro: OS concluída sem causa raiz/ação tomada não
   alimenta as sugestões. A arquitetura (funções puras em `backend/learning.ts`)
   permite evoluir para ML depois, sem mudar as rotas.
+
+
+## Evolução: offline, integrações e confiabilidade
+
+### PWA e fila offline do mecânico
+
+- O Disponzo é instalável como PWA (`manifest.webmanifest`, ícone e service worker). O service worker guarda apenas a casca do aplicativo e arquivos estáticos; **nunca guarda respostas da API**.
+- Sem conexão, iniciar/pausar/retomar/finalizar, checklist, foto e parecer do mecânico ficam numa fila IndexedDB no aparelho, com faixa visual de pendências.
+- Ao reconectar, a fila sincroniza automaticamente em `POST /api/offline/sync`. Cada ação tem ID idempotente: repetir o envio não duplica. O servidor reaplica permissões e regras (só mecânico, checklist completo, parecer/assinatura, LOTO/EPI quando crítico) e devolve `applied`, `conflict` ou `rejected`; conflito não apaga trabalho feito por outra pessoa.
+- Limites honestos: é preciso já ter aberto/logado e carregado a OS antes de perder a conexão; limpar dados do navegador antes de sincronizar apaga a fila; peças/estoque e demais módulos continuam online. Fotos offline ocupam espaço do aparelho e seguem o limite da OS.
+
+### API pública e webhooks
+
+- Tela **Integrações** (conta principal ou dono): criar/revogar chaves por empresa e criar/ativar/desativar/testar/reenviar webhooks. Chave e segredo aparecem uma única vez; no banco ficam só hashes SHA-256.
+- Documentação OpenAPI sem chave: `GET /api/public/v1/openapi.json`. Endpoints com `X-API-Key` e escopos mínimos: equipamentos, OS (ler/criar), peças, preventivas e confiabilidade. Chave revogada/expirada ou sem escopo é recusada; uso é auditado e limitado à empresa da chave.
+- Eventos: `work_order.created`, `work_order.completed`, `preventive.due` e `stock.low`. Entregas têm histórico, tentativa, reenvio e assinatura `X-Disponzo-Signature: sha256=HMAC_SHA256(sha256(segredo), timestamp + "." + corpo)`, com timestamp em `X-Disponzo-Timestamp`. Em produção, URL de webhook precisa ser HTTPS e não pode ser localhost.
+- Importação CSV e exportações existentes foram mantidas. ERP específico e sensores reais **não** estão conectados automaticamente; a ligação é pela API/webhooks acima.
+
+### Confiabilidade por equipamento
+
+- Em **Indicadores**, o painel por equipamento mostra MTBF, MTTR, disponibilidade, falhas por código, custo, parada, reparo pelo cronômetro, aderência, reagendamentos e alerta de equipamento crítico recorrente, calculados dos dados reais da empresa.
+- Aprendizado continua desativado por padrão e só o dono ativa por empresa; o painel de confiabilidade não é previsão de IA.
+
+### Ainda fora desta rodada
+
+Publicação/hospedagem, domínio/HTTPS, RLS, backup com restauração testada, LGPD/contrato/termos, cobrança recorrente, SSO corporativo, integração específica de ERP e sensores reais. Não coloque dado real de cliente antes dessas travas de publicação.

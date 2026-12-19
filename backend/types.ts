@@ -797,6 +797,12 @@ export interface Instrument { id:number; companyId:number; code:string; name:str
 export interface ServiceContract { id:number; companyId:number; supplierId:number|null; supplierName:string; title:string; slaHours:number; startsAt:string; endsAt:string; active:boolean; deletedAt:string|null }
 export interface ExternalCall { id:number; companyId:number; contractId:number; code:string; title:string; status:'aberto'|'em_atendimento'|'concluido'|'cancelado'; openedAt:string; dueAt:string; completedAt?:string|null; createdByUserId:number; createdByName:string; deletedAt:string|null }
 
+export type ApiScope = 'assets:read'|'work_orders:read'|'work_orders:create'|'parts:read'|'preventives:read'|'reliability:read';
+export type WebhookEvent = 'work_order.created'|'work_order.completed'|'preventive.due'|'stock.low';
+export interface ApiKey { id:number; companyId:number; name:string; prefix:string; keyHash:string; scopes:ApiScope[]; createdByUserId:number; createdByName:string; createdAt:string; lastUsedAt?:string|null; expiresAt?:string|null; revokedAt?:string|null; deletedAt:string|null }
+export interface WebhookEndpoint { id:number; companyId:number; name:string; url:string; secretHash:string; events:WebhookEvent[]; active:boolean; createdByUserId:number; createdByName:string; createdAt:string; lastDeliveryAt?:string|null; lastStatus?:number|null; deletedAt:string|null }
+export interface WebhookDelivery { id:number; companyId:number; endpointId:number; event:WebhookEvent; eventId:string; status:'pending'|'delivered'|'failed'; attempts:number; responseStatus?:number|null; error?:string|null; payload:Record<string,unknown>; createdAt:string; deliveredAt?:string|null; deletedAt:string|null }
+export interface OfflineReceipt { id:number; companyId:number; clientMutationId:string; userId:number; userName:string; action:string; workOrderId:number; status:'applied'|'conflict'|'rejected'; message:string; clientCreatedAt:string; receivedAt:string; deletedAt:string|null }
 export interface DatabaseState {
   platformSettings: PlatformSettings;
   subscriptionPlans: SubscriptionPlan[];
@@ -840,5 +846,9 @@ export interface DatabaseState {
   instruments: Instrument[];
   serviceContracts: ServiceContract[];
   externalCalls: ExternalCall[];
+  apiKeys: ApiKey[];
+  webhookEndpoints: WebhookEndpoint[];
+  webhookDeliveries: WebhookDelivery[];
+  offlineReceipts: OfflineReceipt[];
   adminClaimed: boolean;
 }
