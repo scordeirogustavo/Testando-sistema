@@ -684,7 +684,7 @@ export function WorkOrderDetailModal({
         setHourMeter(String(wo.asset.hourMeter));
       }
     } catch (e) {
-      setError(errMsg(e));
+      if (navigator.onLine) setError(errMsg(e));
     } finally {
       setLoading(false);
     }
@@ -782,9 +782,10 @@ export function WorkOrderDetailModal({
     setBusy(key);
     setError('');
     try {
-      await fn();
+      const result: any = await fn();
       after?.();
-      await load();
+      if (result?.offlineQueued) setError(result.message);
+      else await load();
       onChanged?.();
     } catch (e) {
       setError(errMsg(e));
@@ -797,7 +798,7 @@ export function WorkOrderDetailModal({
     setBusy(action);
     setError('');
     try {
-      await apiRequest(`/work-orders/${workOrderId}/execution`, {
+      const result: any = await apiRequest(`/work-orders/${workOrderId}/execution`, {
         method: 'POST',
         body: JSON.stringify({
           action,
@@ -813,7 +814,10 @@ export function WorkOrderDetailModal({
       setAssumePrompt(false);
       setShowPause(false);
       setPauseReason('');
-      await load();
+      if (result?.offlineQueued) {
+        setError(result.message);
+        setDetail((prev:any)=>prev?{...prev,workOrder:{...prev.workOrder,status:action==='start'||action==='resume'?'em_execucao':action==='pause'?'pausada':'aguardando_parecer',executionStartedAt:prev.workOrder?.executionStartedAt||new Date().toISOString()}}:prev);
+      } else await load();
       onChanged?.();
     } catch (e) {
       const message = errMsg(e);
@@ -2362,54 +2366,64 @@ const FALLBACK_INTEGRATIONS = [
 ];
 
 export function IntegrationsView() {
-  const [items, setItems] = useState<any[]>(FALLBACK_INTEGRATIONS);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiRequest<any>('/integrations')
-      .then((data) => {
-        if (!cancelled && Array.isArray(data?.items) && data.items.length > 0) setItems(data.items);
-      })
-      .catch(() => {
-        /* mantém a lista padrão, tudo "não conectado" */
-      });
-    return () => {
-      cancelled = true;
-    };
+  const [data, setData] = useState<any>(null);
+  const [error, setError] = useState('');
+  const [secret, setSecret] = useState('');
+  const [keyForm, setKeyForm] = useState({ name: '', scopes: [] as string[] });
+  const [hookForm, setHookForm] = useState({ name: '', url: '', events: [] as string[] });
+  const load = useCallback(async () => {
+    try { setData(await apiRequest<any>('/integrations')); } catch (e) { setError(errMsg(e)); }
   }, []);
-
+  useEffect(() => { void load(); }, [load]);
+  const toggle = (list: string[], value: string) => list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
+  async function createKey() {
+    try {
+      const result = await apiRequest<any>('/integrations/api-keys', { method:'POST', body:JSON.stringify(keyForm) });
+      setSecret(result.secret); setKeyForm({ name:'', scopes:[] }); await load();
+    } catch (e) { setError(errMsg(e)); }
+  }
+  async function createHook() {
+    try {
+      const result = await apiRequest<any>('/integrations/webhooks', { method:'POST', body:JSON.stringify(hookForm) });
+      setSecret(result.secret); setHookForm({ name:'', url:'', events:[] }); await load();
+    } catch (e) { setError(errMsg(e)); }
+  }
+  const items = data?.items ?? FALLBACK_INTEGRATIONS;
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-4 p-4 sm:p-6">
+    <div className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-6">
       <div>
-        <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900">
-          <Plug className="h-6 w-6 text-emerald-600" /> Integrações
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          O que pode ser conectado no futuro. Hoje nada aqui está conectado — quando estiver, o status muda nesta tela.
-        </p>
+        <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900"><Plug className="h-6 w-6 text-emerald-600" /> Integrações <HelpButton topic="integracoes" /></h1>
+        <p className="mt-1 text-sm text-slate-500">API e webhooks reais por empresa. ERP específico e sensores continuam sem conexão automática.</p>
       </div>
+      {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
+      {secret && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4"><p className="text-sm font-bold">Guarde agora — não será mostrado de novo</p><code className="mt-2 block break-all rounded bg-white p-2 text-xs">{secret}</code><button className={ghostBtn} onClick={() => setSecret('')}>Já guardei</button></div>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {items.map((item) => {
-          const connected = item?.status === 'conectado' || item?.status === 'connected';
-          return (
-            <article key={String(item?.key ?? item?.label)} className="rounded-2xl border border-slate-200 bg-white p-4">
-              <div className="flex items-start justify-between gap-2">
-                <h2 className="text-base font-bold text-slate-900">{item?.label ?? item?.key}</h2>
-                <span
-                  className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-bold ${
-                    connected
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                      : 'border-slate-200 bg-slate-50 text-slate-500'
-                  }`}
-                >
-                  {connected ? 'Conectado' : 'Não conectado'}
-                </span>
-              </div>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{item?.description ?? ''}</p>
-            </article>
-          );
-        })}
+        {items.map((item:any) => { const connected=item?.status==='conectado'; return (
+          <article key={String(item?.key)} className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="flex justify-between gap-2"><h2 className="font-bold">{item?.label}</h2><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${connected?'bg-emerald-50 text-emerald-700':'bg-slate-50 text-slate-500'}`}>{connected?'Conectado':'Não conectado'}</span></div>
+            <p className="mt-1.5 text-sm text-slate-600">{item?.description}</p>
+          </article>); })}
       </div>
+      {!data?.canManage ? <p className="text-sm text-slate-500">Somente a conta principal ou o dono configuram chaves e webhooks.</p> : <>
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+          <h2 className="font-bold">Chaves de API</h2>
+          <p className="text-sm text-slate-600">Documentação: <code>/api/public/v1/openapi.json</code>. Envie a chave em <code>X-API-Key</code>.</p>
+          <input className={inputCls} placeholder="Nome da chave" value={keyForm.name} onChange={(e)=>setKeyForm({...keyForm,name:e.target.value})} />
+          <div className="flex flex-wrap gap-2">{(data.scopes??[]).map((scope:string)=><label key={scope} className="rounded-full border px-3 py-1.5 text-xs"><input type="checkbox" className="mr-1" checked={keyForm.scopes.includes(scope)} onChange={()=>setKeyForm({...keyForm,scopes:toggle(keyForm.scopes,scope)})}/>{scope}</label>)}</div>
+          <button className={primaryBtn} onClick={()=>void createKey()}>Criar chave</button>
+          {(data.apiKeys??[]).map((k:any)=><div key={k.id} className="flex flex-wrap justify-between gap-2 border-t pt-2 text-sm"><span><strong>{k.name}</strong> · {k.prefix}… · {k.scopes.join(', ')}{k.revokedAt?' · revogada':''}</span>{!k.revokedAt&&<button className={ghostBtn} onClick={()=>void apiRequest(`/integrations/api-keys/${k.id}`,{method:'DELETE'}).then(load)}>Revogar</button>}</div>)}
+        </section>
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+          <div className="flex flex-wrap justify-between gap-2"><h2 className="font-bold">Webhooks assinados</h2><button className={ghostBtn} onClick={()=>void apiRequest('/integrations/webhooks/check-due',{method:'POST',body:'{}'}).then(load)}>Verificar preventivas vencendo</button></div>
+          <input className={inputCls} placeholder="Nome" value={hookForm.name} onChange={(e)=>setHookForm({...hookForm,name:e.target.value})} />
+          <input className={inputCls} placeholder="https://seu-sistema.exemplo/webhook" value={hookForm.url} onChange={(e)=>setHookForm({...hookForm,url:e.target.value})} />
+          <div className="flex flex-wrap gap-2">{(data.events??[]).map((event:string)=><label key={event} className="rounded-full border px-3 py-1.5 text-xs"><input type="checkbox" className="mr-1" checked={hookForm.events.includes(event)} onChange={()=>setHookForm({...hookForm,events:toggle(hookForm.events,event)})}/>{event}</label>)}</div>
+          <button className={primaryBtn} onClick={()=>void createHook()}>Criar webhook</button>
+          {(data.webhooks??[]).map((w:any)=><div key={w.id} className="flex flex-wrap justify-between gap-2 border-t pt-2 text-sm"><span><strong>{w.name}</strong> · {w.url} · {w.active?'ativo':'inativo'}</span><span className="flex gap-2"><button className={ghostBtn} onClick={()=>void apiRequest(`/integrations/webhooks/${w.id}/test`,{method:'POST',body:'{}'}).then(load)}>Testar</button><button className={ghostBtn} onClick={()=>void apiRequest(`/integrations/webhooks/${w.id}`,{method:'PATCH',body:JSON.stringify({active:!w.active})}).then(load)}>{w.active?'Desativar':'Ativar'}</button></span></div>)}
+          <h3 className="font-semibold">Últimas entregas</h3>
+          {(data.deliveries??[]).map((d:any)=><div key={d.id} className="flex flex-wrap justify-between gap-2 text-xs text-slate-600"><span>{d.event} · {d.status} · tentativas {d.attempts}{d.error?` · ${d.error}`:''}</span>{d.status!=='delivered'&&<button className={ghostBtn} onClick={()=>void apiRequest(`/integrations/webhook-deliveries/${d.id}/retry`,{method:'POST',body:'{}'}).then(load)}>Reenviar</button>}</div>)}
+        </section>
+      </>}
     </div>
   );
 }

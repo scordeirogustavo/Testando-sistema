@@ -25,8 +25,28 @@ import {
  * Sugestões estatísticas explicáveis; nada é aplicado sem aprovação humana.
  */
 
+interface PublicStudy {
+  label: string;
+  sources: Array<{ name: string; license: string; attribution: string; use: string }>;
+  metrics: {
+    dataset: string; records: number; failures: number; trainSize: number; testSize: number;
+    test: { precision: number; recall: number; f1: number; accuracy: number; auc: number; tp: number; fp: number; fn: number };
+    note: string;
+  };
+  examples: Array<{
+    title: string; actualFailure: boolean; actualModes: string[];
+    assessment: {
+      score: number; level: string; factors: string[]; intervalSuggestion: string;
+      likelyModes: Array<{ label: string; sharePercent: number; cause: string; action: string }>;
+    };
+  }>;
+  textExamples: Array<{ source: string; text: string }>;
+  limits: string[];
+}
+
 interface LearningOverview {
   enabled: boolean;
+  publicStudy?: PublicStudy;
   risks: FailureRisk[];
   insufficient: Array<{ assetId: number; assetTag: string; assetName: string; failuresCount: number; reason: string }>;
   intervalAnalyses: IntervalAnalysis[];
@@ -378,6 +398,63 @@ export function LearningView() {
           )}
         </div>
       </section>
+
+      {data.publicStudy && (
+        <section aria-label="Conjunto público de estudo" className="space-y-3">
+          <h2 className="font-display text-base font-semibold text-slate-900">
+            {data.publicStudy.label}
+          </h2>
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p>
+              Medido em {data.publicStudy.metrics.dataset}: {data.publicStudy.metrics.records.toLocaleString('pt-BR')} registros
+              ({data.publicStudy.metrics.failures} falhas), treino {data.publicStudy.metrics.trainSize.toLocaleString('pt-BR')} /
+              teste {data.publicStudy.metrics.testSize.toLocaleString('pt-BR')}. No teste: precisão{' '}
+              {Math.round(data.publicStudy.metrics.test.precision * 100)}%, cobertura{' '}
+              {Math.round(data.publicStudy.metrics.test.recall * 100)}%, AUC {data.publicStudy.metrics.test.auc}.
+              {' '}{data.publicStudy.metrics.note}
+            </p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
+              {data.publicStudy.limits.map((limit, i) => <li key={i}>{limit}</li>)}
+            </ul>
+          </div>
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+            {data.publicStudy.examples.map((example, i) => (
+              <article key={i} className="rounded-lg border border-slate-200 bg-white p-4">
+                <h3 className="text-sm font-semibold text-slate-900">{example.title}</h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Realidade do estudo: {example.actualFailure ? `falhou (${example.actualModes.join(', ')})` : 'não falhou'} ·
+                  risco estimado {example.assessment.score}/100 ({example.assessment.level})
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-600">
+                  {example.assessment.factors.map((f, j) => <li key={j}>{f}</li>)}
+                </ul>
+                {example.assessment.likelyModes[0] && (
+                  <p className="mt-2 text-sm text-slate-700">
+                    <strong>Causa provável:</strong> {example.assessment.likelyModes[0].label} —{' '}
+                    {example.assessment.likelyModes[0].action}
+                  </p>
+                )}
+                <p className="mt-1 text-sm text-slate-700">
+                  <strong>Intervalo:</strong> {example.assessment.intervalSuggestion}
+                </p>
+              </article>
+            ))}
+          </div>
+          <details className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
+            <summary className="cursor-pointer font-semibold text-slate-800">Fontes, licenças e exemplos de texto</summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
+              {data.publicStudy.sources.map((s, i) => (
+                <li key={i}><strong>{s.name}</strong> ({s.license}) — {s.use}. {s.attribution}</li>
+              ))}
+            </ul>
+            <ul className="mt-3 space-y-1 text-xs">
+              {data.publicStudy.textExamples.map((t, i) => (
+                <li key={i}><span className="font-semibold">{t.source}:</span> “{t.text}”</li>
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
 
       <section aria-label="Histórico de decisões" className="space-y-3">
         <h2 className="flex items-center gap-2 font-display text-base font-semibold text-slate-900">

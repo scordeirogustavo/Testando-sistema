@@ -1,0 +1,3017 @@
+{
+  "label": "Amostra adaptada do AI4I 2020 (CC BY 4.0, UCI, DOI 10.24432/C5HS5C). Dado sintético de estudo, não é histórico de cliente.",
+  "records": [
+    {
+      "studyId": "ESTUDO-AI4I-1",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298.1,
+        "processTemperatureK": 308.6,
+        "rotationalSpeedRpm": 1551,
+        "torqueNm": 42.8,
+        "toolWearMin": 0
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-2",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.9,
+        "processTemperatureK": 309.1,
+        "rotationalSpeedRpm": 2861,
+        "torqueNm": 4.6,
+        "toolWearMin": 143
+      },
+      "failure": true,
+      "failureModes": [
+        "PWF"
+      ]
+    },
+    {
+      "studyId": "ESTUDO-AI4I-3",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.8,
+        "processTemperatureK": 308.9,
+        "rotationalSpeedRpm": 1852,
+        "torqueNm": 25,
+        "toolWearMin": 57
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-4",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.4,
+        "processTemperatureK": 308.3,
+        "rotationalSpeedRpm": 1422,
+        "torqueNm": 42.7,
+        "toolWearMin": 186
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-5",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.4,
+        "processTemperatureK": 308.6,
+        "rotationalSpeedRpm": 1609,
+        "torqueNm": 35,
+        "toolWearMin": 103
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-6",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298,
+        "processTemperatureK": 308.3,
+        "rotationalSpeedRpm": 1662,
+        "torqueNm": 32.7,
+        "toolWearMin": 0
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-7",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.8,
+        "processTemperatureK": 308.4,
+        "rotationalSpeedRpm": 1622,
+        "torqueNm": 38.3,
+        "toolWearMin": 134
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-8",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 297.6,
+        "processTemperatureK": 308.3,
+        "rotationalSpeedRpm": 1400,
+        "torqueNm": 44.3,
+        "toolWearMin": 43
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-9",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.4,
+        "processTemperatureK": 308.5,
+        "rotationalSpeedRpm": 2100,
+        "torqueNm": 16.9,
+        "toolWearMin": 176
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-10",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 297.6,
+        "processTemperatureK": 308.7,
+        "rotationalSpeedRpm": 1419,
+        "torqueNm": 41.7,
+        "toolWearMin": 81
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-11",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 297.5,
+        "processTemperatureK": 309.2,
+        "rotationalSpeedRpm": 1804,
+        "torqueNm": 27.4,
+        "toolWearMin": 215
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-12",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.4,
+        "processTemperatureK": 309.2,
+        "rotationalSpeedRpm": 1698,
+        "torqueNm": 29.4,
+        "toolWearMin": 119
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-13",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.8,
+        "processTemperatureK": 309.7,
+        "rotationalSpeedRpm": 1547,
+        "torqueNm": 37.3,
+        "toolWearMin": 25
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-14",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.6,
+        "processTemperatureK": 309.2,
+        "rotationalSpeedRpm": 1611,
+        "torqueNm": 33.1,
+        "toolWearMin": 155
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-15",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 297.6,
+        "processTemperatureK": 308.8,
+        "rotationalSpeedRpm": 1683,
+        "torqueNm": 31.6,
+        "toolWearMin": 79
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-16",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 296.7,
+        "processTemperatureK": 308,
+        "rotationalSpeedRpm": 1535,
+        "torqueNm": 36.8,
+        "toolWearMin": 210
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-17",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 297,
+        "processTemperatureK": 307.9,
+        "rotationalSpeedRpm": 1882,
+        "torqueNm": 24.2,
+        "toolWearMin": 97
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-18",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 296.3,
+        "processTemperatureK": 307.3,
+        "rotationalSpeedRpm": 1567,
+        "torqueNm": 31.4,
+        "toolWearMin": 5
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-19",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 295.6,
+        "processTemperatureK": 306.2,
+        "rotationalSpeedRpm": 1569,
+        "torqueNm": 35.1,
+        "toolWearMin": 140
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-20",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 295.6,
+        "processTemperatureK": 306.2,
+        "rotationalSpeedRpm": 1424,
+        "torqueNm": 42.5,
+        "toolWearMin": 58
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-21",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 296.3,
+        "processTemperatureK": 307.1,
+        "rotationalSpeedRpm": 1654,
+        "torqueNm": 29.6,
+        "toolWearMin": 188
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-22",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 296.6,
+        "processTemperatureK": 307.6,
+        "rotationalSpeedRpm": 1671,
+        "torqueNm": 28.8,
+        "toolWearMin": 108
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-23",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 296.8,
+        "processTemperatureK": 307.5,
+        "rotationalSpeedRpm": 1695,
+        "torqueNm": 30,
+        "toolWearMin": 33
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-24",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.1,
+        "processTemperatureK": 307.9,
+        "rotationalSpeedRpm": 1456,
+        "torqueNm": 50,
+        "toolWearMin": 166
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-25",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 296.9,
+        "processTemperatureK": 308,
+        "rotationalSpeedRpm": 1430,
+        "torqueNm": 55.9,
+        "toolWearMin": 71
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-26",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.3,
+        "processTemperatureK": 308.7,
+        "rotationalSpeedRpm": 1549,
+        "torqueNm": 36.1,
+        "toolWearMin": 218
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-27",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.7,
+        "processTemperatureK": 309.8,
+        "rotationalSpeedRpm": 1322,
+        "torqueNm": 57,
+        "toolWearMin": 140
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-28",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.7,
+        "processTemperatureK": 310.2,
+        "rotationalSpeedRpm": 1436,
+        "torqueNm": 47.5,
+        "toolWearMin": 32
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-29",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 298.9,
+        "processTemperatureK": 310.1,
+        "rotationalSpeedRpm": 1366,
+        "torqueNm": 62.7,
+        "toolWearMin": 161
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-30",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 299,
+        "processTemperatureK": 310.3,
+        "rotationalSpeedRpm": 1447,
+        "torqueNm": 39.9,
+        "toolWearMin": 78
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-31",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298,
+        "processTemperatureK": 308.7,
+        "rotationalSpeedRpm": 2101,
+        "torqueNm": 17.4,
+        "toolWearMin": 198
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-32",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.4,
+        "processTemperatureK": 308.9,
+        "rotationalSpeedRpm": 1638,
+        "torqueNm": 32.4,
+        "toolWearMin": 109
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-33",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 297.8,
+        "processTemperatureK": 307.8,
+        "rotationalSpeedRpm": 1543,
+        "torqueNm": 43.7,
+        "toolWearMin": 8
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-34",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298,
+        "processTemperatureK": 307.9,
+        "rotationalSpeedRpm": 1417,
+        "torqueNm": 51,
+        "toolWearMin": 137
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-35",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298,
+        "processTemperatureK": 307.6,
+        "rotationalSpeedRpm": 1844,
+        "torqueNm": 23.8,
+        "toolWearMin": 44
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-36",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298.4,
+        "processTemperatureK": 307.8,
+        "rotationalSpeedRpm": 1617,
+        "torqueNm": 31.6,
+        "toolWearMin": 173
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-37",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298,
+        "processTemperatureK": 307.5,
+        "rotationalSpeedRpm": 1524,
+        "torqueNm": 36.3,
+        "toolWearMin": 98
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-38",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 297.7,
+        "processTemperatureK": 307.2,
+        "rotationalSpeedRpm": 1372,
+        "torqueNm": 52.8,
+        "toolWearMin": 33
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-39",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 297.9,
+        "processTemperatureK": 307.6,
+        "rotationalSpeedRpm": 1493,
+        "torqueNm": 36,
+        "toolWearMin": 161
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-40",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298,
+        "processTemperatureK": 307.9,
+        "rotationalSpeedRpm": 1479,
+        "torqueNm": 47.6,
+        "toolWearMin": 76
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-41",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.4,
+        "processTemperatureK": 308.1,
+        "rotationalSpeedRpm": 1279,
+        "torqueNm": 53.1,
+        "toolWearMin": 9
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-42",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 299.5,
+        "processTemperatureK": 309.3,
+        "rotationalSpeedRpm": 1675,
+        "torqueNm": 29.2,
+        "toolWearMin": 132
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-43",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 299.3,
+        "processTemperatureK": 309.3,
+        "rotationalSpeedRpm": 1471,
+        "torqueNm": 46,
+        "toolWearMin": 42
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-44",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 299.3,
+        "processTemperatureK": 308.8,
+        "rotationalSpeedRpm": 1636,
+        "torqueNm": 35.5,
+        "toolWearMin": 180
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-45",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.8,
+        "processTemperatureK": 309.1,
+        "rotationalSpeedRpm": 1546,
+        "torqueNm": 35.6,
+        "toolWearMin": 93
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-46",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 299.2,
+        "processTemperatureK": 308.4,
+        "rotationalSpeedRpm": 1396,
+        "torqueNm": 48.7,
+        "toolWearMin": 13
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-47",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.3,
+        "processTemperatureK": 308.6,
+        "rotationalSpeedRpm": 1371,
+        "torqueNm": 50.5,
+        "toolWearMin": 136
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-48",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.3,
+        "processTemperatureK": 308.6,
+        "rotationalSpeedRpm": 1744,
+        "torqueNm": 26.4,
+        "toolWearMin": 33
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-49",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 299.2,
+        "processTemperatureK": 308.6,
+        "rotationalSpeedRpm": 1462,
+        "torqueNm": 55,
+        "toolWearMin": 163
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-50",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.2,
+        "processTemperatureK": 308.7,
+        "rotationalSpeedRpm": 1492,
+        "torqueNm": 37.8,
+        "toolWearMin": 91
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-51",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.1,
+        "processTemperatureK": 308.9,
+        "rotationalSpeedRpm": 1617,
+        "torqueNm": 32.3,
+        "toolWearMin": 223
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-52",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.4,
+        "processTemperatureK": 309.3,
+        "rotationalSpeedRpm": 1366,
+        "torqueNm": 48.4,
+        "toolWearMin": 116
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-53",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.3,
+        "processTemperatureK": 309,
+        "rotationalSpeedRpm": 1422,
+        "torqueNm": 47.3,
+        "toolWearMin": 25
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-54",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.9,
+        "processTemperatureK": 309.6,
+        "rotationalSpeedRpm": 1280,
+        "torqueNm": 59.3,
+        "toolWearMin": 163
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-55",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.9,
+        "processTemperatureK": 309.3,
+        "rotationalSpeedRpm": 1473,
+        "torqueNm": 40.4,
+        "toolWearMin": 59
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-56",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 299.7,
+        "processTemperatureK": 309.2,
+        "rotationalSpeedRpm": 1456,
+        "torqueNm": 40.6,
+        "toolWearMin": 182
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-57",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.2,
+        "processTemperatureK": 309.5,
+        "rotationalSpeedRpm": 1500,
+        "torqueNm": 45.7,
+        "toolWearMin": 89
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-58",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.4,
+        "processTemperatureK": 309.3,
+        "rotationalSpeedRpm": 1671,
+        "torqueNm": 35,
+        "toolWearMin": 209
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-59",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.5,
+        "processTemperatureK": 309.3,
+        "rotationalSpeedRpm": 1574,
+        "torqueNm": 33.5,
+        "toolWearMin": 101
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-60",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.7,
+        "processTemperatureK": 309.5,
+        "rotationalSpeedRpm": 1445,
+        "torqueNm": 46.4,
+        "toolWearMin": 24
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-61",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 300.5,
+        "processTemperatureK": 309.8,
+        "rotationalSpeedRpm": 1324,
+        "torqueNm": 72.8,
+        "toolWearMin": 159
+      },
+      "failure": true,
+      "failureModes": [
+        "PWF"
+      ]
+    },
+    {
+      "studyId": "ESTUDO-AI4I-62",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.2,
+        "processTemperatureK": 309.2,
+        "rotationalSpeedRpm": 1431,
+        "torqueNm": 51.3,
+        "toolWearMin": 57
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-63",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.8,
+        "processTemperatureK": 309.1,
+        "rotationalSpeedRpm": 1578,
+        "torqueNm": 42.1,
+        "toolWearMin": 191
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-64",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.4,
+        "processTemperatureK": 309.8,
+        "rotationalSpeedRpm": 1513,
+        "torqueNm": 32.9,
+        "toolWearMin": 117
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-65",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.1,
+        "processTemperatureK": 309.2,
+        "rotationalSpeedRpm": 1454,
+        "torqueNm": 44.4,
+        "toolWearMin": 19
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-66",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 301.2,
+        "processTemperatureK": 309.8,
+        "rotationalSpeedRpm": 1709,
+        "torqueNm": 27,
+        "toolWearMin": 151
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-67",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 301.3,
+        "processTemperatureK": 310.4,
+        "rotationalSpeedRpm": 1538,
+        "torqueNm": 38.4,
+        "toolWearMin": 65
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-68",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301.4,
+        "processTemperatureK": 310.8,
+        "rotationalSpeedRpm": 1285,
+        "torqueNm": 62.6,
+        "toolWearMin": 183
+      },
+      "failure": true,
+      "failureModes": [
+        "OSF"
+      ]
+    },
+    {
+      "studyId": "ESTUDO-AI4I-69",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 301.4,
+        "processTemperatureK": 310.7,
+        "rotationalSpeedRpm": 1536,
+        "torqueNm": 44.4,
+        "toolWearMin": 96
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-70",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301.6,
+        "processTemperatureK": 310.6,
+        "rotationalSpeedRpm": 1506,
+        "torqueNm": 43.4,
+        "toolWearMin": 222
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-71",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 301.9,
+        "processTemperatureK": 311,
+        "rotationalSpeedRpm": 1871,
+        "torqueNm": 26,
+        "toolWearMin": 132
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-72",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 301.9,
+        "processTemperatureK": 311,
+        "rotationalSpeedRpm": 1432,
+        "torqueNm": 41.5,
+        "toolWearMin": 51
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-73",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301.7,
+        "processTemperatureK": 310.5,
+        "rotationalSpeedRpm": 1523,
+        "torqueNm": 34.7,
+        "toolWearMin": 181
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-74",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.1,
+        "processTemperatureK": 311.4,
+        "rotationalSpeedRpm": 1446,
+        "torqueNm": 39.7,
+        "toolWearMin": 95
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-75",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.1,
+        "processTemperatureK": 311.2,
+        "rotationalSpeedRpm": 1447,
+        "torqueNm": 50.3,
+        "toolWearMin": 11
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-76",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.3,
+        "processTemperatureK": 311.1,
+        "rotationalSpeedRpm": 1589,
+        "torqueNm": 29.9,
+        "toolWearMin": 141
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-77",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 302.1,
+        "processTemperatureK": 310.9,
+        "rotationalSpeedRpm": 1916,
+        "torqueNm": 23.1,
+        "toolWearMin": 51
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-78",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 302.3,
+        "processTemperatureK": 311,
+        "rotationalSpeedRpm": 1421,
+        "torqueNm": 41.3,
+        "toolWearMin": 182
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-79",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 302.1,
+        "processTemperatureK": 311.1,
+        "rotationalSpeedRpm": 1450,
+        "torqueNm": 51.6,
+        "toolWearMin": 86
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-80",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.3,
+        "processTemperatureK": 311.4,
+        "rotationalSpeedRpm": 1570,
+        "torqueNm": 37.2,
+        "toolWearMin": 15
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-81",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.1,
+        "processTemperatureK": 311.2,
+        "rotationalSpeedRpm": 1422,
+        "torqueNm": 50.3,
+        "toolWearMin": 146
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-82",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301.8,
+        "processTemperatureK": 310.8,
+        "rotationalSpeedRpm": 1456,
+        "torqueNm": 46.6,
+        "toolWearMin": 35
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-83",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302,
+        "processTemperatureK": 310.4,
+        "rotationalSpeedRpm": 1895,
+        "torqueNm": 23.2,
+        "toolWearMin": 161
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-84",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301.9,
+        "processTemperatureK": 310.4,
+        "rotationalSpeedRpm": 1610,
+        "torqueNm": 34.8,
+        "toolWearMin": 71
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-85",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.5,
+        "processTemperatureK": 311.1,
+        "rotationalSpeedRpm": 1571,
+        "torqueNm": 34.2,
+        "toolWearMin": 201
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-86",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.6,
+        "processTemperatureK": 311,
+        "rotationalSpeedRpm": 1660,
+        "torqueNm": 38,
+        "toolWearMin": 99
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-87",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 301.7,
+        "processTemperatureK": 310.1,
+        "rotationalSpeedRpm": 1644,
+        "torqueNm": 34.6,
+        "toolWearMin": 5
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-88",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 301.9,
+        "processTemperatureK": 309.7,
+        "rotationalSpeedRpm": 1568,
+        "torqueNm": 37.5,
+        "toolWearMin": 135
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-89",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.3,
+        "processTemperatureK": 310.1,
+        "rotationalSpeedRpm": 1353,
+        "torqueNm": 50.9,
+        "toolWearMin": 36
+      },
+      "failure": true,
+      "failureModes": [
+        "HDF"
+      ]
+    },
+    {
+      "studyId": "ESTUDO-AI4I-90",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.5,
+        "processTemperatureK": 310.3,
+        "rotationalSpeedRpm": 1551,
+        "torqueNm": 37.3,
+        "toolWearMin": 168
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-91",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.6,
+        "processTemperatureK": 310.4,
+        "rotationalSpeedRpm": 1638,
+        "torqueNm": 36.2,
+        "toolWearMin": 84
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-92",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 302.5,
+        "processTemperatureK": 310.5,
+        "rotationalSpeedRpm": 1507,
+        "torqueNm": 40.2,
+        "toolWearMin": 201
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-93",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 303,
+        "processTemperatureK": 311,
+        "rotationalSpeedRpm": 1359,
+        "torqueNm": 44.2,
+        "toolWearMin": 115
+      },
+      "failure": true,
+      "failureModes": [
+        "HDF"
+      ]
+    },
+    {
+      "studyId": "ESTUDO-AI4I-94",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 303.3,
+        "processTemperatureK": 311.4,
+        "rotationalSpeedRpm": 1658,
+        "torqueNm": 30.5,
+        "toolWearMin": 7
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-95",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 303.5,
+        "processTemperatureK": 311.7,
+        "rotationalSpeedRpm": 1620,
+        "torqueNm": 31,
+        "toolWearMin": 141
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-96",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 303.2,
+        "processTemperatureK": 311.2,
+        "rotationalSpeedRpm": 1688,
+        "torqueNm": 31.9,
+        "toolWearMin": 33
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-97",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 303.5,
+        "processTemperatureK": 312.5,
+        "rotationalSpeedRpm": 1353,
+        "torqueNm": 51,
+        "toolWearMin": 172
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-98",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 303.5,
+        "processTemperatureK": 312,
+        "rotationalSpeedRpm": 1441,
+        "torqueNm": 56.8,
+        "toolWearMin": 88
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-99",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 303.6,
+        "processTemperatureK": 312.4,
+        "rotationalSpeedRpm": 1388,
+        "torqueNm": 41.9,
+        "toolWearMin": 221
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-100",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 303.8,
+        "processTemperatureK": 312.7,
+        "rotationalSpeedRpm": 1919,
+        "torqueNm": 20.2,
+        "toolWearMin": 131
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-101",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 303.7,
+        "processTemperatureK": 312.8,
+        "rotationalSpeedRpm": 1832,
+        "torqueNm": 23.6,
+        "toolWearMin": 35
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-102",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 304,
+        "processTemperatureK": 313,
+        "rotationalSpeedRpm": 1701,
+        "torqueNm": 30.4,
+        "toolWearMin": 171
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-103",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 304.2,
+        "processTemperatureK": 313.5,
+        "rotationalSpeedRpm": 1437,
+        "torqueNm": 47.2,
+        "toolWearMin": 102
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-104",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 304.3,
+        "processTemperatureK": 313.5,
+        "rotationalSpeedRpm": 1590,
+        "torqueNm": 29.8,
+        "toolWearMin": 17
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-105",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 303.8,
+        "processTemperatureK": 312.8,
+        "rotationalSpeedRpm": 1416,
+        "torqueNm": 58.7,
+        "toolWearMin": 156
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-106",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 303.5,
+        "processTemperatureK": 312.9,
+        "rotationalSpeedRpm": 1332,
+        "torqueNm": 52.9,
+        "toolWearMin": 66
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-107",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 303.8,
+        "processTemperatureK": 313.2,
+        "rotationalSpeedRpm": 1710,
+        "torqueNm": 26.5,
+        "toolWearMin": 190
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-108",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 303.4,
+        "processTemperatureK": 312.8,
+        "rotationalSpeedRpm": 1622,
+        "torqueNm": 35.1,
+        "toolWearMin": 107
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-109",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.7,
+        "processTemperatureK": 312.4,
+        "rotationalSpeedRpm": 1477,
+        "torqueNm": 46.3,
+        "toolWearMin": 251
+      },
+      "failure": true,
+      "failureModes": [
+        "OSF"
+      ]
+    },
+    {
+      "studyId": "ESTUDO-AI4I-110",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 303.1,
+        "processTemperatureK": 312.8,
+        "rotationalSpeedRpm": 1435,
+        "torqueNm": 41.9,
+        "toolWearMin": 115
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-111",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.7,
+        "processTemperatureK": 312.1,
+        "rotationalSpeedRpm": 1601,
+        "torqueNm": 35.2,
+        "toolWearMin": 31
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-112",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 302.3,
+        "processTemperatureK": 311.9,
+        "rotationalSpeedRpm": 1508,
+        "torqueNm": 42.3,
+        "toolWearMin": 159
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-113",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.8,
+        "processTemperatureK": 312.1,
+        "rotationalSpeedRpm": 1487,
+        "torqueNm": 36.6,
+        "toolWearMin": 84
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-114",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.5,
+        "processTemperatureK": 312,
+        "rotationalSpeedRpm": 1456,
+        "torqueNm": 46.3,
+        "toolWearMin": 208
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-115",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.5,
+        "processTemperatureK": 311.9,
+        "rotationalSpeedRpm": 1497,
+        "torqueNm": 41.6,
+        "toolWearMin": 123
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-116",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 302.2,
+        "processTemperatureK": 311.8,
+        "rotationalSpeedRpm": 1981,
+        "torqueNm": 21.8,
+        "toolWearMin": 36
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-117",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301.5,
+        "processTemperatureK": 310.9,
+        "rotationalSpeedRpm": 1469,
+        "torqueNm": 44.7,
+        "toolWearMin": 164
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-118",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301.3,
+        "processTemperatureK": 311.1,
+        "rotationalSpeedRpm": 1560,
+        "torqueNm": 35.3,
+        "toolWearMin": 55
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-119",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.9,
+        "processTemperatureK": 310.7,
+        "rotationalSpeedRpm": 1485,
+        "torqueNm": 41,
+        "toolWearMin": 181
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-120",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.7,
+        "processTemperatureK": 310.8,
+        "rotationalSpeedRpm": 1689,
+        "torqueNm": 28.9,
+        "toolWearMin": 100
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-121",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 300.4,
+        "processTemperatureK": 310.2,
+        "rotationalSpeedRpm": 1431,
+        "torqueNm": 43.2,
+        "toolWearMin": 0
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-122",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.9,
+        "processTemperatureK": 311.1,
+        "rotationalSpeedRpm": 1546,
+        "torqueNm": 37.7,
+        "toolWearMin": 133
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-123",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.8,
+        "processTemperatureK": 310.7,
+        "rotationalSpeedRpm": 1886,
+        "torqueNm": 21.1,
+        "toolWearMin": 44
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-124",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301.1,
+        "processTemperatureK": 311.1,
+        "rotationalSpeedRpm": 1711,
+        "torqueNm": 29.1,
+        "toolWearMin": 170
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-125",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301,
+        "processTemperatureK": 310.9,
+        "rotationalSpeedRpm": 1679,
+        "torqueNm": 29.8,
+        "toolWearMin": 64
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-126",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.8,
+        "processTemperatureK": 310.2,
+        "rotationalSpeedRpm": 1520,
+        "torqueNm": 37.7,
+        "toolWearMin": 193
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-127",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301.2,
+        "processTemperatureK": 310.7,
+        "rotationalSpeedRpm": 1517,
+        "torqueNm": 39.4,
+        "toolWearMin": 107
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-128",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.1,
+        "processTemperatureK": 309.7,
+        "rotationalSpeedRpm": 1362,
+        "torqueNm": 49.1,
+        "toolWearMin": 23
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-129",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.1,
+        "processTemperatureK": 309.7,
+        "rotationalSpeedRpm": 1601,
+        "torqueNm": 35.8,
+        "toolWearMin": 160
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-130",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.6,
+        "processTemperatureK": 310.2,
+        "rotationalSpeedRpm": 1378,
+        "torqueNm": 47.3,
+        "toolWearMin": 71
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-131",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.9,
+        "processTemperatureK": 310,
+        "rotationalSpeedRpm": 1416,
+        "torqueNm": 46.6,
+        "toolWearMin": 201
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-132",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301.3,
+        "processTemperatureK": 310.7,
+        "rotationalSpeedRpm": 1516,
+        "torqueNm": 46,
+        "toolWearMin": 119
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-133",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 301.5,
+        "processTemperatureK": 310.6,
+        "rotationalSpeedRpm": 1424,
+        "torqueNm": 47,
+        "toolWearMin": 26
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-134",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301.6,
+        "processTemperatureK": 310.4,
+        "rotationalSpeedRpm": 1561,
+        "torqueNm": 35.3,
+        "toolWearMin": 156
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-135",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 301.6,
+        "processTemperatureK": 310.9,
+        "rotationalSpeedRpm": 1419,
+        "torqueNm": 50.2,
+        "toolWearMin": 51
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-136",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 301.7,
+        "processTemperatureK": 311,
+        "rotationalSpeedRpm": 1505,
+        "torqueNm": 44,
+        "toolWearMin": 187
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-137",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 301.1,
+        "processTemperatureK": 310.6,
+        "rotationalSpeedRpm": 1310,
+        "torqueNm": 48.8,
+        "toolWearMin": 103
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-138",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 301,
+        "processTemperatureK": 311.2,
+        "rotationalSpeedRpm": 1521,
+        "torqueNm": 35.8,
+        "toolWearMin": 13
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-139",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 301,
+        "processTemperatureK": 311.7,
+        "rotationalSpeedRpm": 1670,
+        "torqueNm": 31.3,
+        "toolWearMin": 150
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-140",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 300.7,
+        "processTemperatureK": 311.3,
+        "rotationalSpeedRpm": 1374,
+        "torqueNm": 53.1,
+        "toolWearMin": 66
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-141",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.6,
+        "processTemperatureK": 310.6,
+        "rotationalSpeedRpm": 1463,
+        "torqueNm": 45.5,
+        "toolWearMin": 196
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-142",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.6,
+        "processTemperatureK": 310.4,
+        "rotationalSpeedRpm": 1457,
+        "torqueNm": 47.7,
+        "toolWearMin": 120
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-143",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.7,
+        "processTemperatureK": 310.2,
+        "rotationalSpeedRpm": 1569,
+        "torqueNm": 32.8,
+        "toolWearMin": 31
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-144",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.2,
+        "processTemperatureK": 309.8,
+        "rotationalSpeedRpm": 1401,
+        "torqueNm": 49.3,
+        "toolWearMin": 163
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-145",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300,
+        "processTemperatureK": 309.9,
+        "rotationalSpeedRpm": 1608,
+        "torqueNm": 33.4,
+        "toolWearMin": 76
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-146",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.1,
+        "processTemperatureK": 310.2,
+        "rotationalSpeedRpm": 1429,
+        "torqueNm": 42,
+        "toolWearMin": 206
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-147",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.2,
+        "processTemperatureK": 310.6,
+        "rotationalSpeedRpm": 1431,
+        "torqueNm": 42.3,
+        "toolWearMin": 113
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-148",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.7,
+        "processTemperatureK": 310.2,
+        "rotationalSpeedRpm": 1469,
+        "torqueNm": 39.5,
+        "toolWearMin": 26
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-149",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 299.6,
+        "processTemperatureK": 310.6,
+        "rotationalSpeedRpm": 1633,
+        "torqueNm": 34.2,
+        "toolWearMin": 151
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-150",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.3,
+        "processTemperatureK": 311.8,
+        "rotationalSpeedRpm": 1451,
+        "torqueNm": 41,
+        "toolWearMin": 55
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-151",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.2,
+        "processTemperatureK": 311.8,
+        "rotationalSpeedRpm": 1410,
+        "torqueNm": 51.4,
+        "toolWearMin": 189
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-152",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.3,
+        "processTemperatureK": 311.4,
+        "rotationalSpeedRpm": 1554,
+        "torqueNm": 34.3,
+        "toolWearMin": 99
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-153",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.4,
+        "processTemperatureK": 311,
+        "rotationalSpeedRpm": 1595,
+        "torqueNm": 35.4,
+        "toolWearMin": 15
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-154",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.3,
+        "processTemperatureK": 311.4,
+        "rotationalSpeedRpm": 1343,
+        "torqueNm": 57.7,
+        "toolWearMin": 142
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-155",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.7,
+        "processTemperatureK": 311.6,
+        "rotationalSpeedRpm": 1348,
+        "torqueNm": 62.5,
+        "toolWearMin": 36
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-156",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.4,
+        "processTemperatureK": 311.7,
+        "rotationalSpeedRpm": 1444,
+        "torqueNm": 51.2,
+        "toolWearMin": 174
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-157",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.1,
+        "processTemperatureK": 311.4,
+        "rotationalSpeedRpm": 1524,
+        "torqueNm": 40.6,
+        "toolWearMin": 98
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-158",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.3,
+        "processTemperatureK": 311.7,
+        "rotationalSpeedRpm": 1447,
+        "torqueNm": 36.8,
+        "toolWearMin": 0
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-159",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.8,
+        "processTemperatureK": 312.4,
+        "rotationalSpeedRpm": 1825,
+        "torqueNm": 23.8,
+        "toolWearMin": 127
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-160",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.8,
+        "processTemperatureK": 311.6,
+        "rotationalSpeedRpm": 1568,
+        "torqueNm": 36,
+        "toolWearMin": 23
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-161",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 300.8,
+        "processTemperatureK": 312,
+        "rotationalSpeedRpm": 1443,
+        "torqueNm": 53.3,
+        "toolWearMin": 151
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-162",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.7,
+        "processTemperatureK": 312,
+        "rotationalSpeedRpm": 1401,
+        "torqueNm": 51.1,
+        "toolWearMin": 50
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-163",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 300.3,
+        "processTemperatureK": 311.7,
+        "rotationalSpeedRpm": 1682,
+        "torqueNm": 27.8,
+        "toolWearMin": 178
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-164",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 299.5,
+        "processTemperatureK": 310.7,
+        "rotationalSpeedRpm": 1424,
+        "torqueNm": 41.3,
+        "toolWearMin": 101
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-165",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.3,
+        "processTemperatureK": 310.8,
+        "rotationalSpeedRpm": 1426,
+        "torqueNm": 42.4,
+        "toolWearMin": 0
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-166",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 299,
+        "processTemperatureK": 310.4,
+        "rotationalSpeedRpm": 1394,
+        "torqueNm": 45.2,
+        "toolWearMin": 122
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-167",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.7,
+        "processTemperatureK": 310.1,
+        "rotationalSpeedRpm": 1558,
+        "torqueNm": 37.6,
+        "toolWearMin": 44
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-168",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298.7,
+        "processTemperatureK": 309.6,
+        "rotationalSpeedRpm": 1382,
+        "torqueNm": 48.1,
+        "toolWearMin": 186
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-169",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.6,
+        "processTemperatureK": 309.6,
+        "rotationalSpeedRpm": 1533,
+        "torqueNm": 40.7,
+        "toolWearMin": 106
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-170",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.4,
+        "processTemperatureK": 310,
+        "rotationalSpeedRpm": 1559,
+        "torqueNm": 44.2,
+        "toolWearMin": 23
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-171",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.3,
+        "processTemperatureK": 309.5,
+        "rotationalSpeedRpm": 1711,
+        "torqueNm": 30.3,
+        "toolWearMin": 148
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-172",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.3,
+        "processTemperatureK": 309.2,
+        "rotationalSpeedRpm": 1456,
+        "torqueNm": 45.5,
+        "toolWearMin": 75
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-173",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.5,
+        "processTemperatureK": 308.3,
+        "rotationalSpeedRpm": 1435,
+        "torqueNm": 40.3,
+        "toolWearMin": 197
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-174",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 297.4,
+        "processTemperatureK": 308.3,
+        "rotationalSpeedRpm": 1771,
+        "torqueNm": 27.4,
+        "toolWearMin": 100
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-175",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 297.3,
+        "processTemperatureK": 308.7,
+        "rotationalSpeedRpm": 1451,
+        "torqueNm": 43.8,
+        "toolWearMin": 24
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-176",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.3,
+        "processTemperatureK": 308.5,
+        "rotationalSpeedRpm": 1764,
+        "torqueNm": 30.8,
+        "toolWearMin": 148
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-177",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.4,
+        "processTemperatureK": 308.5,
+        "rotationalSpeedRpm": 1475,
+        "torqueNm": 47.2,
+        "toolWearMin": 69
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-178",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.6,
+        "processTemperatureK": 309,
+        "rotationalSpeedRpm": 1491,
+        "torqueNm": 43.2,
+        "toolWearMin": 7
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-179",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 297.3,
+        "processTemperatureK": 308.6,
+        "rotationalSpeedRpm": 1584,
+        "torqueNm": 29.4,
+        "toolWearMin": 141
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-180",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.4,
+        "processTemperatureK": 308.2,
+        "rotationalSpeedRpm": 1419,
+        "torqueNm": 50,
+        "toolWearMin": 52
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-181",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297,
+        "processTemperatureK": 307.9,
+        "rotationalSpeedRpm": 1493,
+        "torqueNm": 46.1,
+        "toolWearMin": 173
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-182",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 297.4,
+        "processTemperatureK": 308.5,
+        "rotationalSpeedRpm": 1566,
+        "torqueNm": 31.4,
+        "toolWearMin": 76
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-183",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.3,
+        "processTemperatureK": 308.2,
+        "rotationalSpeedRpm": 1446,
+        "torqueNm": 53.5,
+        "toolWearMin": 7
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-184",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 297.5,
+        "processTemperatureK": 308.6,
+        "rotationalSpeedRpm": 1347,
+        "torqueNm": 57,
+        "toolWearMin": 132
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-185",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 297.9,
+        "processTemperatureK": 308.8,
+        "rotationalSpeedRpm": 1602,
+        "torqueNm": 32.1,
+        "toolWearMin": 59
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-186",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 298.3,
+        "processTemperatureK": 309,
+        "rotationalSpeedRpm": 1823,
+        "torqueNm": 25.9,
+        "toolWearMin": 181
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-187",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.1,
+        "processTemperatureK": 308.9,
+        "rotationalSpeedRpm": 1367,
+        "torqueNm": 41.9,
+        "toolWearMin": 113
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-188",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.2,
+        "processTemperatureK": 308.7,
+        "rotationalSpeedRpm": 2186,
+        "torqueNm": 17.8,
+        "toolWearMin": 31
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-189",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 297.7,
+        "processTemperatureK": 308.2,
+        "rotationalSpeedRpm": 1446,
+        "torqueNm": 43.9,
+        "toolWearMin": 172
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-190",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298,
+        "processTemperatureK": 308.7,
+        "rotationalSpeedRpm": 1494,
+        "torqueNm": 42.6,
+        "toolWearMin": 96
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-191",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 299.2,
+        "processTemperatureK": 310.2,
+        "rotationalSpeedRpm": 1697,
+        "torqueNm": 30.6,
+        "toolWearMin": 12
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-192",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 299.5,
+        "processTemperatureK": 311,
+        "rotationalSpeedRpm": 1451,
+        "torqueNm": 43.3,
+        "toolWearMin": 136
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-193",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298.9,
+        "processTemperatureK": 310,
+        "rotationalSpeedRpm": 1561,
+        "torqueNm": 45.3,
+        "toolWearMin": 58
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-194",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 299.1,
+        "processTemperatureK": 310,
+        "rotationalSpeedRpm": 1437,
+        "torqueNm": 41.1,
+        "toolWearMin": 192
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-195",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298.9,
+        "processTemperatureK": 309.8,
+        "rotationalSpeedRpm": 1353,
+        "torqueNm": 53.7,
+        "toolWearMin": 71
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-196",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.7,
+        "processTemperatureK": 310,
+        "rotationalSpeedRpm": 1555,
+        "torqueNm": 32.6,
+        "toolWearMin": 197
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-197",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 298.5,
+        "processTemperatureK": 309.3,
+        "rotationalSpeedRpm": 1421,
+        "torqueNm": 50.3,
+        "toolWearMin": 124
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-198",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "M",
+      "telemetry": {
+        "airTemperatureK": 298.5,
+        "processTemperatureK": 309.3,
+        "rotationalSpeedRpm": 1498,
+        "torqueNm": 34.6,
+        "toolWearMin": 46
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-199",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "H",
+      "telemetry": {
+        "airTemperatureK": 298.7,
+        "processTemperatureK": 309.2,
+        "rotationalSpeedRpm": 1449,
+        "torqueNm": 42.3,
+        "toolWearMin": 182
+      },
+      "failure": false,
+      "failureModes": []
+    },
+    {
+      "studyId": "ESTUDO-AI4I-200",
+      "label": "público/sintético de estudo",
+      "equipmentType": "Fresadora (simulada)",
+      "productType": "L",
+      "telemetry": {
+        "airTemperatureK": 298.1,
+        "processTemperatureK": 307.8,
+        "rotationalSpeedRpm": 1413,
+        "torqueNm": 54.1,
+        "toolWearMin": 113
+      },
+      "failure": false,
+      "failureModes": []
+    }
+  ]
+}

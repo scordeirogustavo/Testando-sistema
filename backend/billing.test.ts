@@ -142,6 +142,7 @@ function makeMinimalDb(): DatabaseState {
     tpmOpls: [],
     notifications: [],
     auditLogs: [],
+    apiKeys: [], webhookEndpoints: [], webhookDeliveries: [], offlineReceipts: [],
     adminClaimed: false,
   };
 }

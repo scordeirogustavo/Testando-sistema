@@ -13,7 +13,8 @@
     "test": "tsx --test backend/*.test.ts",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:seed:demo": "tsx scripts/seed-demo.ts"
+    "db:seed:demo": "tsx scripts/seed-demo.ts",
+    "datasets:import": "tsx scripts/import-public-datasets.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

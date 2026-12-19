@@ -72,6 +72,10 @@ export const TABLE_DEFS: TableDef[] = [
   { key: 'instruments', table: 'instruments', tenant: 'required' },
   { key: 'serviceContracts', table: 'service_contracts', tenant: 'required' },
   { key: 'externalCalls', table: 'external_calls', tenant: 'required' },
+  { key: 'apiKeys', table: 'api_keys', tenant: 'required' },
+  { key: 'webhookEndpoints', table: 'webhook_endpoints', tenant: 'required' },
+  { key: 'webhookDeliveries', table: 'webhook_deliveries', tenant: 'required' },
+  { key: 'offlineReceipts', table: 'offline_receipts', tenant: 'required' },
 ];
 
 function tableSql(def: TableDef): string {
@@ -113,7 +117,7 @@ function tableSql(def: TableDef): string {
 
 export function migrationSql(): string {
   return [
-    `-- Disponzo migrations 001+002+003: PostgreSQL relational persistence (Disponzo)`,
+    `-- Disponzo migrations 001+002+003+004: PostgreSQL relational persistence (Disponzo)`,
     `CREATE TABLE IF NOT EXISTS schema_migrations (
        version INTEGER PRIMARY KEY,
        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -125,7 +129,7 @@ export function migrationSql(): string {
        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
      );`,
     ...TABLE_DEFS.map(tableSql),
-    `INSERT INTO schema_migrations(version) VALUES (1), (2), (3) ON CONFLICT DO NOTHING;`,
+    `INSERT INTO schema_migrations(version) VALUES (1), (2), (3), (4) ON CONFLICT DO NOTHING;`,
   ].join('\n\n');
 }
 
@@ -230,7 +234,7 @@ export async function persistState(client: Queryable, state: DatabaseState): Pro
 }
 
 export function createPool(databaseUrl: string): PoolLike {
-  const pool = new Pool({ connectionString: databaseUrl, max: 10 });
+  const pool = new Pool({ connectionString: databaseUrl, max: 10, connectionTimeoutMillis: Number(process.env.DATABASE_CONNECTION_TIMEOUT_MS || 10000), query_timeout: Number(process.env.DATABASE_QUERY_TIMEOUT_MS || 30000) });
   return {
     connect: async () => (await pool.connect()) as unknown as PoolClient & Queryable,
     end: () => pool.end(),

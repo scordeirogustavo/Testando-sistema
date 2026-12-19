@@ -47,6 +47,7 @@ interface ReliabilityData {
 
 export function ReliabilityView({ permission }: { permission: ModulePermission }) {
   const [data, setData] = useState<ReliabilityData | null>(null);
+  const [panel, setPanel] = useState<any>(null);
   const [areaId, setAreaId] = useState('');
   const [assetId, setAssetId] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -73,6 +74,7 @@ export function ReliabilityView({ permission }: { permission: ModulePermission }
     if (endDate) params.set('endDate', endDate);
     const res = await apiRequest<ReliabilityData>(`/reliability?${params.toString()}`);
     setData(res);
+    setPanel(await apiRequest<any>('/reliability/panel').catch(() => null));
   }
 
   useEffect(() => {
@@ -246,6 +248,20 @@ export function ReliabilityView({ permission }: { permission: ModulePermission }
         </div>
       </div>
 
+      {panel && (
+        <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+          <div><h3 className="text-base font-semibold text-slate-900">Confiabilidade por equipamento</h3>
+          <p className="text-xs text-slate-500">Parada, aderência às preventivas, reagendamentos e falhas por código, calculados dos dados reais.</p></div>
+          {panel.criticalRecurring?.length > 0 && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+            <strong>Equipamentos críticos recorrentes:</strong> {panel.criticalRecurring.map((a:any)=>`${a.tag} (${a.failuresLast90Days} corretivas/90d)`).join(', ')}
+          </div>}
+          <div className="overflow-x-auto"><table className="w-full min-w-[52rem] text-left text-xs">
+            <thead className="bg-slate-50"><tr><th className="px-3 py-2">TAG</th><th className="px-3 py-2">Parada</th><th className="px-3 py-2">Aderência</th><th className="px-3 py-2">Reagend.</th><th className="px-3 py-2">Falhas por código</th></tr></thead>
+            <tbody className="divide-y">{panel.byAsset.map((a:any)=><tr key={a.assetId}><td className="px-3 py-2 font-mono font-semibold">{a.tag}</td><td className="px-3 py-2">{a.downtimeHours} h</td><td className="px-3 py-2">{a.adherencePercent}%</td><td className="px-3 py-2">{a.rescheduled}</td><td className="px-3 py-2">{Object.entries(a.failuresByCode).map(([k,v])=>`${k}: ${v}`).join(' · ') || '—'}</td></tr>)}</tbody>
+          </table></div>
+          <p className="text-xs text-slate-600"><strong>Falhas por código:</strong> {panel.failuresByCode.map((f:any)=>`${f.code}: ${f.count}`).join(' · ') || 'sem códigos registrados'}</p>
+        </section>
+      )}
       {/* Análise de Falhas: 5 Porquês e Planos de Ação */}
       <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex items-center justify-between">

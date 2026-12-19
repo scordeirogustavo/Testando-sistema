@@ -124,6 +124,30 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: 'offline',
+    title: 'Trabalhar sem internet e sincronizar depois',
+    keywords: 'offline sem internet sincronizar pendente fila mecanico pwa instalar',
+    steps: [
+      'Instale o Disponzo na tela inicial quando o navegador oferecer, para abrir como aplicativo.',
+      'Sem conexão, iniciar, pausar, checklist, finalizar, foto e parecer ficam guardados neste aparelho.',
+      'A faixa amarela mostra quantas ações aguardam sincronização.',
+      'Ao voltar a internet, o envio acontece sozinho. Se outra pessoa mudou a OS nesse meio-tempo, o Disponzo marca conflito em vez de apagar o trabalho dela.',
+      'Não limpe os dados do navegador antes de sincronizar.',
+    ],
+  },
+  {
+    id: 'integracoes',
+    title: 'API e webhooks',
+    keywords: 'api chave webhook integracao erp evento assinatura escopo revogar',
+    steps: [
+      'Somente a conta principal ou o dono criam chaves e webhooks.',
+      'A chave completa e o segredo do webhook aparecem uma única vez: guarde em local seguro.',
+      'Use escopos mínimos na chave e revogue se ela vazar.',
+      'Webhooks avisam OS criada/concluída, preventiva vencendo e estoque baixo, com assinatura para conferir a origem.',
+      'ERP específico e sensores reais não estão conectados automaticamente.',
+    ],
+  },
+  {
     id: 'dono-empresas',
     title: 'Dono: empresas clientes',
     keywords: 'dono empresas clientes painel assinatura plano',

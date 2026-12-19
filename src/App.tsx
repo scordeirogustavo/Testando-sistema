@@ -32,7 +32,10 @@ import {
   setSimulatedProfile,
   setUnauthorizedHandler,
   type BlockedAccountInfo,
+  ApiError,
+  getSelectedCompanyId,
 } from './frontend/api.ts';
+import { listOfflineMutations, registerOfflineSync } from './frontend/offline.ts';
 import { LandingPage } from './frontend/components/LandingPage.tsx';
 import { LoginView, type DemoAccountItem } from './frontend/components/LoginView.tsx';
 import {
@@ -121,6 +124,8 @@ export default function App() {
   const [company, setCompany] = useState<CompanySettings | null>(null);
   const [impersonatedCompany, setImpersonatedCompany] = useState<CompanySettings | null>(null);
   const [blockedInfo, setBlockedInfo] = useState<BlockedAccountInfo | null>(null);
+  const [configurationPending, setConfigurationPending] = useState<string[]>([]);
+  const [offlinePending, setOfflinePending] = useState(0);
 
   const [realProfile, setRealProfile] = useState<Profile | null>(null);
   const [effectiveProfile, setEffectiveProfile] = useState<Profile | null>(null);
@@ -163,6 +168,7 @@ export default function App() {
       demoAccounts: DemoAccountItem[];
       demoMode: boolean;
     }>('/auth/status');
+    setConfigurationPending([]);
     setAuthStatus({ loaded: true, ...status });
   }, []);
 
@@ -183,9 +189,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    refreshStatus().catch(() => {
+    refreshStatus().catch((error) => {
+      if (error instanceof ApiError && error.configurationPending) setConfigurationPending(error.missing ?? []);
       setAuthStatus((s) => ({ ...s, loaded: true }));
     });
+    const refreshOffline = () => { void listOfflineMutations().then((items) => setOfflinePending(items.length)).catch(() => undefined); };
+    refreshOffline();
+    window.addEventListener('disponzo:offline-changed', refreshOffline);
+    const stopOfflineSync = registerOfflineSync(() => getSelectedCompanyId());
     setUnauthorizedHandler(() => {
       clearSessionState();
     });
@@ -195,6 +206,8 @@ export default function App() {
       setPublicView('login');
     });
     return () => {
+      window.removeEventListener('disponzo:offline-changed', refreshOffline);
+      stopOfflineSync();
       setUnauthorizedHandler(null);
       setBlockedHandler(null);
     };
@@ -428,6 +441,18 @@ export default function App() {
     );
   }
 
+  if (configurationPending.length) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-100 px-4">
+        <div className="max-w-lg rounded-2xl bg-white p-6 shadow-sm border border-amber-200">
+          <h1 className="text-xl font-bold text-slate-900">Disponzo em configuração</h1>
+          <p className="mt-2 text-sm text-slate-600">A página abriu, mas o acesso está bloqueado até concluir a configuração segura do servidor. Nenhum dado foi liberado.</p>
+          <p className="mt-3 text-sm text-slate-700">Falta configurar: <strong>{configurationPending.join(', ')}</strong>.</p>
+          <p className="mt-2 text-xs text-slate-500">Cadastre os valores no painel seguro da hospedagem/AI Studio. Nunca envie segredos no chat.</p>
+        </div>
+      </div>
+    );
+  }
   if (!user || !effectiveProfile) {
     if (publicView === 'landing' && !setupToken && !blockedInfo) {
       return <LandingPage onLogin={() => setPublicView('login')} />;
@@ -578,6 +603,11 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-clip">
+      {offlinePending > 0 && (
+        <div className="bg-amber-100 text-amber-950 px-4 py-2 text-center text-xs sm:text-sm font-medium">
+          {offlinePending} ação(ões) do mecânico aguardando sincronização neste aparelho.
+        </div>
+      )}
       {/* Banner quando o Dono do Sistema entra em uma empresa cliente.
           Não é fixo: a barra superior é a única fixa, sem sobreposição. */}
       {user.isSuperAdmin && impersonatedCompany && (
