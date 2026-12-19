@@ -733,7 +733,7 @@ export function AssetsView({ permission }: { permission: ModulePermission }) {
 
           <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[44rem] text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50">
                   <tr>
                     <SortableTh label="TAG" sortKey="tag" currentSort={sortKey} currentDir={sortDir} onSort={handleSort} />
@@ -1288,8 +1288,8 @@ export function AssetsView({ permission }: { permission: ModulePermission }) {
               <h4 className="text-sm font-semibold text-slate-900 mb-2">
                 Histórico de Ordens de Serviço e Paradas ({dossier.workOrders.length})
               </h4>
-              <div className="max-h-56 overflow-y-auto rounded border border-slate-200">
-                <table className="w-full text-left text-xs">
+              <div className="max-h-56 overflow-auto rounded border border-slate-200">
+                <table className="w-full min-w-[36rem] text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
                       <th className="px-3 py-2">OS</th>

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api.ts';
 import { Modal, TableToolbar } from '../components/DataTableControls.tsx';
+import { LearningIntervalPanel } from './LearningView.tsx';
 import {
   formatDateBR,
   formatDateTimeBR,
@@ -40,7 +41,13 @@ interface PreventivePlanRow extends PreventivePlan {
 
 const FREQ_OPTIONS = Object.keys(FREQUENCY_KIND_META) as PreventiveFrequencyKind[];
 
-export function PreventivesView({ permission }: { permission: ModulePermission }) {
+export function PreventivesView({
+  permission,
+  learningEnabled = false,
+}: {
+  permission: ModulePermission;
+  learningEnabled?: boolean;
+}) {
   const [plans, setPlans] = useState<PreventivePlanRow[]>([]);
   const [compliance, setCompliance] = useState(100);
   const [overdueCount, setOverdueCount] = useState(0);
@@ -293,24 +300,25 @@ export function PreventivesView({ permission }: { permission: ModulePermission }
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {learningEnabled && <LearningIntervalPanel />}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">Planos Ativos</p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900">{plans.length}</p>
+          <p className="mt-1 font-mono text-xl sm:text-2xl font-bold tabular-nums text-slate-900">{plans.length}</p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">Cumprimento do Plano</p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-emerald-700">{compliance.toFixed(1)}%</p>
+          <p className="mt-1 font-mono text-xl sm:text-2xl font-bold tabular-nums text-emerald-700">{compliance.toFixed(1)}%</p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">Planos Atrasados</p>
-          <p className={`mt-1 font-mono text-2xl font-bold tabular-nums ${overdueCount > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+          <p className={`mt-1 font-mono text-xl sm:text-2xl font-bold tabular-nums ${overdueCount > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
             {overdueCount}
           </p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">Sugestões de Agrupamento ({mergeWindowDays}d)</p>
-          <p className={`mt-1 font-mono text-2xl font-bold tabular-nums ${mergeGroups.length > 0 ? 'text-amber-700' : 'text-slate-700'}`}>
+          <p className={`mt-1 font-mono text-xl sm:text-2xl font-bold tabular-nums ${mergeGroups.length > 0 ? 'text-amber-700' : 'text-slate-700'}`}>
             {mergeGroups.length}
           </p>
         </div>
@@ -626,7 +634,7 @@ export function PreventivesView({ permission }: { permission: ModulePermission }
       ) : viewMode === 'historico' ? (
         <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[44rem] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
                   <th className="px-3 py-2.5">Data do Agrupamento</th>
@@ -663,7 +671,7 @@ export function PreventivesView({ permission }: { permission: ModulePermission }
       ) : (
         <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[44rem] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
                   <th className="px-3 py-2.5">Código</th>

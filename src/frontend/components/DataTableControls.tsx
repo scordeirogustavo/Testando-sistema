@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Search, ArrowUpDown } from 'lucide-react';
 
 export function TableToolbar({
@@ -14,7 +14,7 @@ export function TableToolbar({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3">
-      <div className="relative min-w-[220px] flex-1 max-w-md">
+      <div className="relative min-w-[min(220px,100%)] flex-1 max-w-md">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           type="search"
@@ -91,7 +91,7 @@ export function PaginationBar({
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
           aria-label="Página anterior"
-          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          className="inline-flex min-h-[40px] items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
         >
           <ChevronLeft className="h-3.5 w-3.5" /> Anterior
         </button>
@@ -100,7 +100,7 @@ export function PaginationBar({
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
           aria-label="Próxima página"
-          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          className="inline-flex min-h-[40px] items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
         >
           Próxima <ChevronRight className="h-3.5 w-3.5" />
         </button>
@@ -122,27 +122,39 @@ export function Modal({
   maxWidth?: string;
   children: React.ReactNode;
 }) {
+  // Esc fecha o modal (celular, tablet e computador)
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-slate-900/50 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
-      <div className={`w-full ${maxWidth} rounded-xl border border-slate-200 bg-white shadow-xl my-8`}>
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+      <div
+        className={`my-0 w-full ${maxWidth} rounded-t-2xl border border-slate-200 bg-white shadow-xl sm:my-8 sm:rounded-xl`}
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5 sm:py-4">
+          <h2 className="min-w-0 text-base font-semibold text-slate-900 sm:text-lg">{title}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar janela"
-            className="rounded-md px-2.5 py-1 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="flex min-h-[44px] shrink-0 items-center rounded-md px-3 py-1 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             Fechar
           </button>
         </div>
-        <div className="p-5 max-h-[80vh] overflow-y-auto">{children}</div>
+        <div className="max-h-[85dvh] overflow-y-auto p-4 sm:max-h-[80vh] sm:p-5">{children}</div>
       </div>
     </div>
   );

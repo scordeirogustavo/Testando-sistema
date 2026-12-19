@@ -1,11 +1,18 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import type { ModuleKey, Profile, ProfileSlug, User } from './types.ts';
+import { isDemoMode, isProduction } from './config.ts';
+import { effectiveFeatures } from './features.ts';
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getSessionSecret(): string {
-  return process.env.SESSION_SECRET?.trim() || EPHEMERAL_SECRET;
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (configured) return configured;
+  if (isProduction()) {
+    throw new Error('SESSION_SECRET obrigatória em produção (mínimo de 32 caracteres).');
+  }
+  return EPHEMERAL_SECRET;
 }
 
 export function hashPassword(password: string): string {
@@ -110,6 +117,19 @@ export function createAuthMiddleware(
       res.status(401).json({ error: 'Usuário inativo ou não encontrado.' });
       return;
     }
+    // Conta demo nunca entra fora de DEMO_MODE, mesmo com token antigo.
+    if (user.isDemo && !user.isSuperAdmin && !isDemoMode()) {
+      res.status(401).json({ error: 'Sessão expirada ou não autenticada.' });
+      return;
+    }
+    // Senha temporária: só libera ver a própria sessão e trocar a senha.
+    if (user.mustChangePassword && !['/auth/me', '/auth/change-password'].includes(req.path)) {
+      res.status(403).json({
+        error: 'Troque a senha temporária para continuar.',
+        mustChangePassword: true,
+      });
+      return;
+    }
 
     if (getCompanyStatus && !user.isSuperAdmin) {
       const status = getCompanyStatus(user.companyId);
@@ -184,8 +204,14 @@ export function sanitizeUser(user: User, profile?: Profile) {
     isSuperAdmin: Boolean(user.isSuperAdmin),
     name: user.name,
     email: user.email,
+    username: user.username || user.email.split('@')[0],
     department: user.department,
     active: user.active,
+    mustChangePassword: Boolean(user.mustChangePassword),
+    hasPin: Boolean(user.pinHash),
+    unitIds: Array.isArray(user.unitIds) ? user.unitIds : [],
+    // Features efetivas (base do perfil + ajuste individual); nunca expõe hashes.
+    features: profile ? effectiveFeatures(user, profile) : undefined,
     notificationPreferences: user.notificationPreferences,
     createdAt: user.createdAt,
   };

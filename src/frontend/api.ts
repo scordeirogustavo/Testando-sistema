@@ -119,7 +119,7 @@ export async function apiRequest<T = unknown>(
     !path.startsWith('/owner/notifications/') &&
     typeof window !== 'undefined'
   ) {
-    window.dispatchEvent(new CustomEvent('manutpro:notifications-changed'));
+    window.dispatchEvent(new CustomEvent('disponzo:notifications-changed'));
   }
 
   return data as T;

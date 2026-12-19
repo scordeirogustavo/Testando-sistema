@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   Boxes,
+  BrainCircuit,
   CalendarCheck2,
   Check,
   CheckCheck,
@@ -32,11 +33,19 @@ import {
   setUnauthorizedHandler,
   type BlockedAccountInfo,
 } from './frontend/api.ts';
+import { LandingPage } from './frontend/components/LandingPage.tsx';
 import { LoginView, type DemoAccountItem } from './frontend/components/LoginView.tsx';
+import {
+  darkFocusRing,
+  lightFocusRing,
+  useDrawerBehavior,
+  UserAvatar,
+} from './frontend/components/Navigation.tsx';
 import { AdminView } from './frontend/modules/AdminView.tsx';
 import { AssetsView } from './frontend/modules/AssetsView.tsx';
 import { DashboardView } from './frontend/modules/DashboardView.tsx';
 import { InventoryView } from './frontend/modules/InventoryView.tsx';
+import { LearningView } from './frontend/modules/LearningView.tsx';
 import { getNotificationIcon, NotificationsView } from './frontend/modules/NotificationsView.tsx';
 import { OnboardingWizard } from './frontend/modules/OnboardingWizard.tsx';
 import { OwnerConsole } from './frontend/modules/OwnerConsole.tsx';
@@ -47,6 +56,9 @@ import { RequestsView } from './frontend/modules/RequestsView.tsx';
 import { TeamView } from './frontend/modules/TeamView.tsx';
 import { TpmView } from './frontend/modules/TpmView.tsx';
 import { WorkOrdersView } from './frontend/modules/WorkOrdersView.tsx';
+import { AgendaView, OperatorHomeView, TvView, ReportView, IntegrationsView, AdminExtrasView } from './frontend/modules/DisponzoViews.tsx';
+import { HelpView, HelpButton } from './frontend/components/Help.tsx';
+import { DisponzoLogo } from './frontend/components/DisponzoLogo.tsx';
 import {
   CLIENT_NOTIFICATION_TYPES,
   formatDateTimeBR,
@@ -59,12 +71,15 @@ import {
   type ProfileSlug,
 } from './frontend/types.ts';
 
+type AppModuleKey = ModuleKey | 'aprendizado' | 'relatorios' | 'painel_tv' | 'integracoes' | 'admin_extras';
+
 const NAV_ITEMS: Array<{
-  key: ModuleKey;
+  key: AppModuleKey;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { key: 'dashboard', label: 'Início', icon: LayoutDashboard },
+  { key: 'agenda', label: 'Agenda', icon: CalendarCheck2 },
   { key: 'ativos', label: 'Ativos / Equipamentos', icon: Cpu },
   { key: 'solicitacoes', label: 'Solicitações', icon: ClipboardList },
   { key: 'ordens_servico', label: 'Ordens de Serviço', icon: Wrench },
@@ -73,9 +88,24 @@ const NAV_ITEMS: Array<{
   { key: 'compras', label: 'Compras', icon: ShoppingBag },
   { key: 'equipe', label: 'Equipe Técnica', icon: Users },
   { key: 'indicadores', label: 'Indicadores', icon: BarChart3 },
+  // Só aparece se o Dono ativou o aprendizado para a empresa (desativado por padrão)
+  { key: 'aprendizado', label: 'Aprendizado', icon: BrainCircuit },
   { key: 'tpm', label: 'TPM / Melhoria', icon: Sparkles },
   { key: 'notificacoes', label: 'Notificações', icon: Bell },
+  { key: 'relatorios', label: 'Relatórios', icon: BarChart3 },
+  { key: 'painel_tv', label: 'Painel de TV', icon: Factory },
+  { key: 'integracoes', label: 'Integrações', icon: Cpu },
   { key: 'administracao', label: 'Administração', icon: Settings },
+  { key: 'admin_extras', label: 'Permissões e configurações', icon: Users },
+  { key: 'ajuda', label: 'Ajuda', icon: Bell },
+];
+
+/** Atalhos da barra inferior mobile (rótulos curtos para caber em 390px). */
+const BOTTOM_NAV: Array<{ key: AppModuleKey; shortLabel: string }> = [
+  { key: 'dashboard', shortLabel: 'Início' },
+  { key: 'agenda', shortLabel: 'Agenda' },
+  { key: 'ordens_servico', shortLabel: 'Ordens' },
+  { key: 'notificacoes', shortLabel: 'Avisos' },
 ];
 
 export default function App() {
@@ -84,7 +114,8 @@ export default function App() {
     needsAdminSetup: boolean;
     adminEmail: string;
     demoAccounts: DemoAccountItem[];
-  }>({ loaded: false, needsAdminSetup: false, adminEmail: '', demoAccounts: [] });
+    demoMode: boolean;
+  }>({ loaded: false, needsAdminSetup: false, adminEmail: '', demoAccounts: [], demoMode: false });
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [company, setCompany] = useState<CompanySettings | null>(null);
@@ -94,13 +125,14 @@ export default function App() {
   const [realProfile, setRealProfile] = useState<Profile | null>(null);
   const [effectiveProfile, setEffectiveProfile] = useState<Profile | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [features, setFeatures] = useState<Record<string, boolean>>({});
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifTypeFilter, setNotifTypeFilter] = useState<string>('');
   const [notifRefreshKey, setNotifRefreshKey] = useState(0);
   const [dismissedToastIds, setDismissedToastIds] = useState<number[]>([]);
   const [mergeBusyId, setMergeBusyId] = useState<number | null>(null);
-  const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard');
+  const [activeModule, setActiveModule] = useState<AppModuleKey>('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
@@ -110,13 +142,26 @@ export default function App() {
     return new URLSearchParams(window.location.search).get('setupToken') || '';
   });
 
+  // Visitante sem login vê a página comercial; "Entrar" leva ao login.
+  // Link de ativação (setupToken) e conta bloqueada vão direto ao fluxo próprio.
+  const [publicView, setPublicView] = useState<'landing' | 'login'>(() =>
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('setupToken')
+      ? 'login'
+      : 'landing',
+  );
+
   const bellContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Gaveta mobile: Esc fecha e a rolagem do fundo trava enquanto aberta.
+  useDrawerBehavior(sidebarOpen, setSidebarOpen);
 
   const refreshStatus = useCallback(async () => {
     const status = await apiRequest<{
       needsAdminSetup: boolean;
       adminEmail: string;
       demoAccounts: DemoAccountItem[];
+      demoMode: boolean;
     }>('/auth/status');
     setAuthStatus({ loaded: true, ...status });
   }, []);
@@ -133,6 +178,8 @@ export default function App() {
     setNotifications([]);
     setUnreadCount(0);
     setDismissedToastIds([]);
+    setSidebarOpen(false);
+    setNotifOpen(false);
   }, []);
 
   useEffect(() => {
@@ -145,6 +192,7 @@ export default function App() {
     setBlockedHandler((info) => {
       clearSessionState();
       setBlockedInfo(info);
+      setPublicView('login');
     });
     return () => {
       setUnauthorizedHandler(null);
@@ -201,11 +249,11 @@ export default function App() {
     const onChanged = () => {
       refreshNotifications();
     };
-    window.addEventListener('manutpro:notifications-changed', onChanged);
+    window.addEventListener('disponzo:notifications-changed', onChanged);
 
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('manutpro:notifications-changed', onChanged);
+      window.removeEventListener('disponzo:notifications-changed', onChanged);
     };
   }, [inClientErp, refreshNotifications]);
 
@@ -218,6 +266,7 @@ export default function App() {
       profiles: Profile[];
       notifications: NotificationItem[];
       unreadCount: number;
+      features?: Record<string, boolean>;
     }>('/auth/me');
     setUser(me.user);
     setCompany(me.company);
@@ -226,18 +275,25 @@ export default function App() {
     setProfiles(me.profiles.filter((p) => p.slug !== 'super_admin'));
     setNotifications(me.notifications);
     setUnreadCount(me.unreadCount);
+    if (me.features) setFeatures(me.features);
     setNotifRefreshKey((k) => k + 1);
 
-    const allowedByPlan = (mod: ModuleKey) => {
-      if (me.user.isSuperAdmin || mod === 'notificacoes') return true;
+    const allowedByPlan = (mod: AppModuleKey) => {
+      if (mod === 'aprendizado') return me.company?.learningEnabled === true;
+      if (me.user.isSuperAdmin || mod === 'notificacoes' || mod === 'ajuda' || mod === 'agenda') return true;
+      if (mod === 'relatorios' || mod === 'painel_tv' || mod === 'integracoes' || mod === 'admin_extras') return true;
       if (!me.company?.enabledModules?.length) return true;
       return me.company.enabledModules.includes(mod);
     };
-    const firstAllowed = NAV_ITEMS.find(
-      (n) => me.effectiveProfile.permissions[n.key]?.view && allowedByPlan(n.key),
-    );
-    const canViewActive =
-      me.effectiveProfile.permissions[activeModule]?.view && allowedByPlan(activeModule);
+    const canView = (mod: AppModuleKey) =>
+      mod === 'aprendizado'
+        ? Boolean(me.effectiveProfile.permissions.indicadores?.view)
+        : mod === 'relatorios' ? Boolean(me.features?.relatorios ?? me.effectiveProfile.permissions.indicadores?.view)
+        : mod === 'painel_tv' ? Boolean(me.features?.painel_tv ?? me.effectiveProfile.permissions.dashboard?.view)
+        : mod === 'integracoes' || mod === 'admin_extras' ? Boolean(me.user.isSuperAdmin || me.effectiveProfile.permissions.administracao?.view)
+        : Boolean(me.effectiveProfile.permissions[mod]?.view);
+    const firstAllowed = NAV_ITEMS.find((n) => canView(n.key) && allowedByPlan(n.key));
+    const canViewActive = canView(activeModule) && allowedByPlan(activeModule);
     if (firstAllowed && !canViewActive) {
       setActiveModule(firstAllowed.key);
     }
@@ -250,6 +306,7 @@ export default function App() {
     profile: Profile;
     effectiveProfile: Profile;
     profiles: Profile[];
+    features?: Record<string, boolean>;
   }) {
     setBlockedInfo(null);
     setAuthToken(payload.token);
@@ -259,6 +316,7 @@ export default function App() {
     setRealProfile(payload.profile);
     setEffectiveProfile(payload.effectiveProfile);
     setProfiles(payload.profiles.filter((p) => p.slug !== 'super_admin'));
+    if (payload.features) setFeatures(payload.features);
     setDismissedToastIds([]);
 
     if (payload.user.isSuperAdmin) {
@@ -269,7 +327,9 @@ export default function App() {
       // Ambiente 2: Cliente cai direto no ERP isolado da própria empresa
       setSelectedCompanyId(null);
       setCompany(payload.company || null);
-      const firstAllowed = NAV_ITEMS.find((n) => payload.effectiveProfile.permissions[n.key]?.view);
+      const firstAllowed = NAV_ITEMS.find(
+        (n) => n.key !== 'aprendizado' && n.key !== 'relatorios' && n.key !== 'painel_tv' && n.key !== 'integracoes' && n.key !== 'admin_extras' && payload.effectiveProfile.permissions[n.key]?.view,
+      );
       setActiveModule(firstAllowed ? firstAllowed.key : 'solicitacoes');
       loadMe().catch(() => {});
     }
@@ -356,27 +416,33 @@ export default function App() {
   function handleLogout() {
     clearSessionState();
     setBlockedInfo(null);
+    setPublicView('landing');
     refreshStatus().catch(() => {});
   }
 
   if (!authStatus.loaded) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-100 text-sm text-slate-600">
-        Carregando ManutPro ERP...
+        Carregando Disponzo...
       </div>
     );
   }
 
   if (!user || !effectiveProfile) {
+    if (publicView === 'landing' && !setupToken && !blockedInfo) {
+      return <LandingPage onLogin={() => setPublicView('login')} />;
+    }
     return (
       <LoginView
         needsAdminSetup={authStatus.needsAdminSetup}
         adminEmail={authStatus.adminEmail}
         demoAccounts={authStatus.demoAccounts}
+        demoMode={authStatus.demoMode}
         setupToken={setupToken}
         externalBlockedInfo={blockedInfo}
         onClearExternalBlocked={() => setBlockedInfo(null)}
         onClearSetupToken={clearSetupToken}
+        onBackToHome={() => setPublicView('landing')}
         onSuccess={handleAuthSuccess}
       />
     );
@@ -394,17 +460,34 @@ export default function App() {
   }
 
   // AMBIENTE 2 — ERP DA EMPRESA CLIENTE (isolado por companyId)
+  const learningEnabled = company?.learningEnabled === true;
   const visibleNav = NAV_ITEMS.filter((item) => {
+    if (item.key === 'aprendizado') {
+      // Desativado por padrão: sem flag do Dono, o item nem existe no menu.
+      return learningEnabled && Boolean(effectiveProfile.permissions.indicadores?.view);
+    }
+    if (item.key === 'relatorios') return Boolean(features.relatorios ?? effectiveProfile.permissions.indicadores?.view);
+    if (item.key === 'painel_tv') return Boolean(features.painel_tv ?? effectiveProfile.permissions.dashboard?.view);
+    if (item.key === 'integracoes' || item.key === 'admin_extras') {
+      return Boolean(user.isSuperAdmin || effectiveProfile.permissions.administracao?.view);
+    }
     if (!effectiveProfile.permissions[item.key]?.view) return false;
     if (!user.isSuperAdmin && company?.enabledModules?.length) {
-      if (item.key !== 'notificacoes' && !company.enabledModules.includes(item.key)) {
+      if (item.key !== 'notificacoes' && item.key !== 'ajuda' && item.key !== 'agenda' && !company.enabledModules.includes(item.key)) {
         return false;
       }
     }
     return true;
   });
   const currentNav = NAV_ITEMS.find((n) => n.key === activeModule) || visibleNav[0];
-  const currentPermission = effectiveProfile.permissions[activeModule] || {
+  const currentPermission =
+    activeModule === 'aprendizado' || activeModule === 'relatorios'
+      ? effectiveProfile.permissions.indicadores
+      : activeModule === 'painel_tv'
+        ? effectiveProfile.permissions.dashboard
+        : activeModule === 'integracoes' || activeModule === 'admin_extras'
+          ? effectiveProfile.permissions.administracao
+          : effectiveProfile.permissions[activeModule] || {
     view: false,
     create: false,
     edit: false,
@@ -427,15 +510,36 @@ export default function App() {
   function renderActiveModule() {
     switch (activeModule) {
       case 'dashboard':
+        if ((effectiveProfile!.slug === 'tecnico' || effectiveProfile!.slug === 'operador') && !user!.isSuperAdmin) {
+          return <OperatorHomeView key={`op-${tenantRefreshKey}`} userName={user!.name} features={features} profileSlug={effectiveProfile!.slug} isOwner={false} onNavigate={(m: string) => setActiveModule(m as AppModuleKey)} />;
+        }
         return <DashboardView key={`dash-${tenantRefreshKey}`} onNavigate={setActiveModule} />;
+      case 'agenda':
+        return <AgendaView key={`agenda-${tenantRefreshKey}`} features={features} profileSlug={effectiveProfile!.slug} isOwner={Boolean(user!.isSuperAdmin)} />;
+      case 'ajuda':
+        return <HelpView key={`help-${tenantRefreshKey}`} features={features} isOwner={Boolean(user!.isSuperAdmin)} />;
+      case 'relatorios':
+        return <ReportView key={`rep-${tenantRefreshKey}`} features={features} />;
+      case 'painel_tv':
+        return <TvView key={`tv-${tenantRefreshKey}`} />;
+      case 'integracoes':
+        return <IntegrationsView key={`int-${tenantRefreshKey}`} />;
+      case 'admin_extras':
+        return <AdminExtrasView key={`admex-${tenantRefreshKey}`} isOwner={Boolean(user!.isSuperAdmin)} />;
       case 'ativos':
         return <AssetsView key={`assets-${tenantRefreshKey}`} permission={currentPermission} />;
       case 'solicitacoes':
-        return <RequestsView key={`req-${tenantRefreshKey}`} permission={currentPermission} />;
+        return (
+          <RequestsView key={`req-${tenantRefreshKey}`} permission={currentPermission} learningEnabled={learningEnabled} />
+        );
       case 'ordens_servico':
-        return <WorkOrdersView key={`wo-${tenantRefreshKey}`} permission={currentPermission} />;
+        return (
+          <WorkOrdersView key={`wo-${tenantRefreshKey}`} permission={currentPermission} learningEnabled={learningEnabled} />
+        );
       case 'preventivas':
-        return <PreventivesView key={`prev-${tenantRefreshKey}`} permission={currentPermission} />;
+        return (
+          <PreventivesView key={`prev-${tenantRefreshKey}`} permission={currentPermission} learningEnabled={learningEnabled} />
+        );
       case 'estoque':
         return (
           <InventoryView
@@ -450,6 +554,9 @@ export default function App() {
         return <TeamView key={`team-${tenantRefreshKey}`} permission={currentPermission} />;
       case 'indicadores':
         return <ReliabilityView key={`rel-${tenantRefreshKey}`} permission={currentPermission} />;
+      case 'aprendizado':
+        // Segunda trava: mesmo com estado forçado, sem flag não renderiza nada.
+        return learningEnabled ? <LearningView key={`learn-${tenantRefreshKey}`} /> : null;
       case 'tpm':
         return <TpmView key={`tpm-${tenantRefreshKey}`} permission={currentPermission} />;
       case 'notificacoes':
@@ -470,10 +577,11 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Banner fixo quando o Dono do Sistema entra em uma empresa cliente */}
+    <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-clip">
+      {/* Banner quando o Dono do Sistema entra em uma empresa cliente.
+          Não é fixo: a barra superior é a única fixa, sem sobreposição. */}
       {user.isSuperAdmin && impersonatedCompany && (
-        <div className="sticky top-0 z-50 bg-indigo-700 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+        <div className="bg-indigo-700 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
           <div className="flex items-center gap-2 text-xs sm:text-sm font-medium">
             <Crown className="h-4 w-4 shrink-0 text-amber-300" />
             <span>
@@ -493,29 +601,38 @@ export default function App() {
       )}
 
       <div className="flex-1 flex min-h-0">
-        {/* Overlay mobile */}
+        {/* Fundo escurecido da gaveta mobile: tocar fora fecha */}
         {sidebarOpen && (
           <div
-            className="fixed inset-0 z-30 bg-slate-900/50 lg:hidden"
+            aria-hidden="true"
+            className="no-print fixed inset-0 z-40 bg-slate-900/60 lg:hidden"
             onClick={() => setSidebarOpen(false)}
           />
         )}
 
-        {/* Barra Lateral Escura */}
+        {/*
+          Navegação principal.
+          Mobile: gaveta lateral sobre o conteúdo (fechada por padrão).
+          Desktop (lg+): barra lateral fixa (sticky) como antes.
+        */}
         <aside
-          className={`fixed inset-y-0 left-0 z-40 w-64 bg-slate-900 text-slate-100 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
-            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          id="erp-sidebar"
+          aria-label="Navegação principal"
+          className={`fixed inset-y-0 left-0 z-50 flex w-[min(18rem,85vw)] flex-col bg-slate-900 text-slate-100 shadow-2xl transition-[transform,visibility] duration-200 ease-out lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-64 lg:shrink-0 lg:shadow-none lg:translate-x-0 ${
+            sidebarOpen ? 'translate-x-0' : '-translate-x-full max-lg:invisible'
           }`}
         >
-          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-3 lg:px-5 lg:py-4">
             <div className="flex items-center gap-2.5 min-w-0">
-              <Factory className="h-6 w-6 text-blue-500 shrink-0" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
+                <Factory className="h-5 w-5" />
+              </span>
               <div className="min-w-0">
                 <span className="font-display text-base font-bold tracking-tight text-white block truncate">
-                  {company?.name || 'ManutPro ERP'}
+                  Disponzo
                 </span>
-                <span className="text-[10px] font-medium text-slate-400 block truncate">
-                  ManutPro ERP
+                <span className="text-[11px] font-medium text-slate-400 block truncate">
+                  {company?.name || 'Empresa Cliente'}
                 </span>
               </div>
             </div>
@@ -523,13 +640,13 @@ export default function App() {
               type="button"
               onClick={() => setSidebarOpen(false)}
               aria-label="Fechar menu"
-              className="lg:hidden rounded p-1 text-slate-400 hover:text-white"
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800 hover:text-white lg:hidden ${darkFocusRing}`}
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
-          <nav aria-label="Módulos do sistema" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+          <nav aria-label="Módulos do sistema" className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
             {visibleNav.map((item) => {
               const Icon = item.icon;
               const active = activeModule === item.key;
@@ -537,27 +654,29 @@ export default function App() {
                 <button
                   key={item.key}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => {
                     setActiveModule(item.key);
                     setSidebarOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between gap-2 rounded-md px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                  className={`flex min-h-[44px] w-full items-center justify-between gap-2 whitespace-nowrap rounded-md px-3 py-2.5 text-sm font-medium transition-colors ${darkFocusRing} ${
                     active
                       ? 'bg-blue-600 text-white'
                       : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
-                    <Icon className="h-4 w-4 shrink-0" />
+                    <Icon className="h-5 w-5 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.key === 'notificacoes' && unreadCount > 0 && (
                     <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                      aria-label={`${unreadCount} não lidas`}
+                      className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
                         active ? 'bg-blue-700 text-white' : 'bg-red-600 text-white'
                       }`}
                     >
-                      {unreadCount}
+                      {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   )}
                 </button>
@@ -565,48 +684,68 @@ export default function App() {
             })}
           </nav>
 
-          <div className="border-t border-slate-800 p-4 text-xs">
-            <p className="font-semibold text-white truncate">{user.name}</p>
-            <p className="text-slate-400 truncate">{effectiveProfile.name}</p>
+          {/* Usuário, cargo e empresa ficam na gaveta/sidebar, não na tela principal */}
+          <div className="border-t border-slate-800 p-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <UserAvatar name={user.name} />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-white">{user.name}</p>
+                <p className="truncate text-xs text-slate-400">
+                  {effectiveProfile.name}
+                  {company?.name ? ` · ${company.name}` : ''}
+                </p>
+              </div>
+            </div>
             <button
               type="button"
               onClick={handleLogout}
-              className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white"
+              className={`mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800 hover:text-white ${darkFocusRing}`}
             >
-              <LogOut className="h-3.5 w-3.5" /> Sair do Sistema
+              <LogOut className="h-4 w-4" /> Sair
             </button>
           </div>
         </aside>
 
         {/* Conteúdo Principal */}
         <div className="flex-1 flex flex-col min-w-0">
-          <header
-            className={`sticky z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 lg:px-6 py-3 ${
-              user.isSuperAdmin && impersonatedCompany ? 'top-10' : 'top-0'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0">
+          {/*
+            Barra superior fixa e compacta.
+            Mobile: hambúrguer + logo Disponzo + sino + avatar.
+            Desktop: título do módulo + perfil ativo (como antes).
+          */}
+          <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur sm:px-4 lg:min-h-0 lg:px-6 lg:py-3">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                aria-label="Abrir menu lateral"
-                className="lg:hidden rounded-md border border-slate-200 p-2 text-slate-700 hover:bg-slate-50"
+                aria-label="Abrir menu"
+                aria-expanded={sidebarOpen}
+                aria-controls="erp-sidebar"
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 lg:hidden ${lightFocusRing}`}
               >
-                <Menu className="h-5 w-5" />
+                <Menu className="h-6 w-6" />
               </button>
-              <div className="min-w-0">
+              <div className="flex items-center gap-2 min-w-0 lg:hidden">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
+                  <Factory className="h-4.5 w-4.5" />
+                </span>
+                <span className="font-display text-base font-bold tracking-tight text-slate-900">
+                  Disponzo
+                </span>
+              </div>
+              <div className="hidden min-w-0 lg:block">
                 <h1 className="font-display text-lg font-semibold text-slate-900 truncate">
-                  {currentNav?.label || 'ManutPro ERP'}
+                  {currentNav?.label || 'Disponzo'}
                 </h1>
-                <p className="text-xs text-slate-500 truncate hidden sm:block">
+                <p className="text-xs text-slate-500 truncate">
                   {company?.name || 'Empresa Cliente'} · Perfil ativo: {effectiveProfile.name}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 lg:gap-3">
               {(realProfile?.slug === 'admin' || user.isSuperAdmin) && profiles.length > 0 && (
-                <div className="hidden md:flex items-center gap-2">
+                <div className="hidden lg:flex items-center gap-2">
                   <label
                     htmlFor="sim-profile"
                     className="text-xs font-medium text-slate-500 whitespace-nowrap"
@@ -636,20 +775,24 @@ export default function App() {
                     setNotifOpen(next);
                     if (next) refreshNotifications();
                   }}
-                  aria-label="Notificações"
+                  aria-label={
+                    unreadCount > 0
+                      ? `Notificações, ${unreadCount} não lidas`
+                      : 'Notificações'
+                  }
                   aria-expanded={notifOpen}
-                  className="relative rounded-md border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+                  className={`relative flex h-11 w-11 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 lg:h-10 lg:w-10 ${lightFocusRing}`}
                 >
-                  <Bell className="h-4 w-4" />
+                  <Bell className="h-5 w-5" />
                   {unreadCount > 0 && (
-                    <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[10px] font-bold text-white tabular-nums">
-                      {unreadCount}
+                    <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[10px] font-bold text-white tabular-nums">
+                      {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   )}
                 </button>
 
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-[22rem] sm:w-[26rem] max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white shadow-lg z-50 overflow-hidden">
+                  <div className="fixed inset-x-3 top-[4.25rem] z-50 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[26rem]">
                     <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3.5 py-2.5 bg-slate-50">
                       <span className="text-xs font-semibold text-slate-900">
                         Central de Notificações ({unreadCount} não lidas)
@@ -800,10 +943,27 @@ export default function App() {
                   </div>
                 )}
               </div>
+
+              {/* Avatar mobile: abre a gaveta com nome/cargo/empresa e Sair */}
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label={`Abrir menu do usuário ${user.name}`}
+                aria-expanded={sidebarOpen}
+                aria-controls="erp-sidebar"
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full lg:hidden ${lightFocusRing}`}
+              >
+                <UserAvatar name={user.name} />
+              </button>
             </div>
           </header>
 
-          <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto space-y-4">
+          {/* pb extra no mobile para a barra inferior não cobrir o conteúdo */}
+          <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-4 p-4 pb-24 lg:p-6">
+            {/* Título do módulo no mobile (a barra superior mostra a logo) */}
+            <h1 className="font-display text-lg font-semibold text-slate-900 lg:hidden">
+              {currentNav?.label || 'Disponzo'}
+            </h1>
             {company &&
               company.onboardingCompleted === false &&
               (realProfile?.slug === 'admin' || user.isSuperAdmin) && (
@@ -830,6 +990,63 @@ export default function App() {
         </div>
       </div>
 
+      {/*
+        Barra inferior mobile com os atalhos mais usados + Menu (gaveta completa).
+        Só aparece abaixo de lg; o conteúdo tem padding inferior para não ficar coberto.
+      */}
+      <nav
+        aria-label="Atalhos principais"
+        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div className="mx-auto grid max-w-xl grid-flow-col auto-cols-fr">
+          {BOTTOM_NAV.filter((b) => visibleNav.some((n) => n.key === b.key)).map((b) => {
+            const item = NAV_ITEMS.find((n) => n.key === b.key)!;
+            const Icon = item.icon;
+            const active = activeModule === b.key;
+            return (
+              <button
+                key={b.key}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                aria-label={item.label}
+                onClick={() => {
+                  setActiveModule(b.key);
+                  setSidebarOpen(false);
+                }}
+                className={`relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-medium leading-tight ${lightFocusRing} ${
+                  active ? 'text-blue-700' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <span className="relative">
+                  <Icon className="h-5 w-5" />
+                  {b.key === 'notificacoes' && unreadCount > 0 && (
+                    <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-0.5 font-mono text-[9px] font-bold text-white tabular-nums">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
+                </span>
+                <span className="w-full truncate text-center">{b.shortLabel}</span>
+                {active && (
+                  <span aria-hidden="true" className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-blue-600" />
+                )}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Abrir menu completo"
+            aria-expanded={sidebarOpen}
+            aria-controls="erp-sidebar"
+            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-medium leading-tight text-slate-500 hover:text-slate-800 ${lightFocusRing}`}
+          >
+            <Menu className="h-5 w-5" />
+            <span className="w-full truncate text-center">Menu</span>
+          </button>
+        </div>
+      </nav>
+
       {onboardingOpen && company && (
         <OnboardingWizard
           companyName={company.name}
@@ -847,7 +1064,7 @@ export default function App() {
         <div
           role="alert"
           aria-live="assertive"
-          className="fixed bottom-4 right-4 z-50 w-[23rem] max-w-[calc(100vw-2rem)] rounded-lg border border-red-700 bg-red-600 p-4 text-white shadow-xl"
+          className="fixed bottom-20 right-4 z-[60] w-[23rem] max-w-[calc(100vw-2rem)] rounded-lg border border-red-700 bg-red-600 p-4 text-white shadow-xl lg:bottom-4"
         >
           <div className="flex items-start gap-3">
             <AlertOctagon className="h-5 w-5 shrink-0 text-white mt-0.5" />

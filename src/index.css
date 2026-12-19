@@ -7,10 +7,44 @@
 }
 
 @layer base {
+  html,
+  body {
+    /* Sem rolagem lateral da página em nenhuma faixa (celular/tablet/computador).
+       `clip` (e não `hidden`) preserva o position: sticky das barras. */
+    overflow-x: clip;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: #f8fafc;
     color: #0f172a;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Mídia e campos nunca estouram o contêiner */
+  img,
+  video,
+  canvas,
+  svg {
+    max-width: 100%;
+  }
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  /* Celular/tablet (toque): alvo minimo confortavel e campo sem zoom automatico */
+  @media (pointer: coarse) {
+    button {
+      min-height: 40px;
+    }
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 
   h1, h2, h3, .font-display {

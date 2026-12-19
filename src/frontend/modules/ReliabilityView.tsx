@@ -101,7 +101,7 @@ export function ReliabilityView({ permission }: { permission: ModulePermission }
   function handleExportCsv() {
     if (!data) return;
     exportToCsv(
-      'ManutPro_Indicadores_Confiabilidade.csv',
+      'Disponzo_Indicadores_Confiabilidade.csv',
       ['TAG', 'Equipamento', 'Área', 'Falhas', 'MTBF (h)', 'MTTR (h)', 'Disponibilidade (%)', 'Custo Total (R$)'],
       data.byAsset.map((r) => [
         r.tag,
@@ -192,7 +192,7 @@ export function ReliabilityView({ permission }: { permission: ModulePermission }
             <h3 className="text-sm font-semibold text-slate-900">MTBF, MTTR, Disponibilidade e Custo por Equipamento</h3>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[36rem] text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
                 <tr>
                   <th className="px-3 py-2">TAG</th>

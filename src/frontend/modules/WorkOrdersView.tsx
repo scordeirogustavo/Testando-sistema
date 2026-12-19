@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api.ts';
 import { Modal, PaginationBar, SortableTh, TableToolbar } from '../components/DataTableControls.tsx';
+import { LearningCausePanel } from './LearningView.tsx';
 import {
   formatCurrencyBRL,
   formatDateBR,
@@ -68,7 +69,13 @@ const KANBAN_COLUMNS: Array<{ status: string; label: string }> = [
   { status: 'concluida', label: 'Concluída' },
 ];
 
-export function WorkOrdersView({ permission }: { permission: ModulePermission }) {
+export function WorkOrdersView({
+  permission,
+  learningEnabled = false,
+}: {
+  permission: ModulePermission;
+  learningEnabled?: boolean;
+}) {
   const [orders, setOrders] = useState<WorkOrderRow[]>([]);
   const [assets, setAssets] = useState<Array<{ id: number; tag: string; name: string; hierarchyLevel: string }>>([]);
   const [technicians, setTechnicians] = useState<Array<{ id: number; name: string; hourlyCost: number }>>([]);
@@ -384,7 +391,7 @@ export function WorkOrdersView({ permission }: { permission: ModulePermission })
       </TableToolbar>
 
       {viewMode === 'kanban' ? (
-        <div className="flex gap-3 overflow-x-auto pb-4">
+        <div className="flex snap-x gap-3 overflow-x-auto pb-4">
           {KANBAN_COLUMNS.map((col) => {
             const colOrders = filtered.filter((o) => o.status === col.status);
             return (
@@ -392,7 +399,7 @@ export function WorkOrdersView({ permission }: { permission: ModulePermission })
                 key={col.status}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => handleKanbanDrop(col.status)}
-                className="w-72 shrink-0 rounded-lg border border-slate-200 bg-slate-100/80 p-3 flex flex-col max-h-[70vh]"
+                className="w-[min(18rem,85vw)] shrink-0 snap-start rounded-lg border border-slate-200 bg-slate-100/80 p-3 flex flex-col max-h-[70dvh] sm:w-72"
               >
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200">
                   <span className="text-xs font-semibold text-slate-800">{col.label}</span>
@@ -423,7 +430,7 @@ export function WorkOrdersView({ permission }: { permission: ModulePermission })
                           <button
                             type="button"
                             onClick={() => openDetail(wo)}
-                            className="font-semibold text-blue-600 hover:underline"
+                            className="-mr-2 shrink-0 rounded px-2 py-1 font-semibold text-blue-600 hover:underline"
                           >
                             Executar
                           </button>
@@ -439,7 +446,7 @@ export function WorkOrdersView({ permission }: { permission: ModulePermission })
       ) : (
         <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[44rem] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
                   <SortableTh label="Número" sortKey="code" currentSort={sortKey} currentDir={sortDir} onSort={(k) => { setSortKey(k); setSortDir((d) => d === 'asc' ? 'desc' : 'asc'); }} />
@@ -893,6 +900,22 @@ export function WorkOrdersView({ permission }: { permission: ModulePermission })
                   />
                 </div>
               </div>
+
+              {learningEnabled && (
+                <LearningCausePanel
+                  assetId={selectedOrder.assetId}
+                  workOrderId={selectedOrder.id}
+                  symptom={selectedOrder.symptom}
+                  description={selectedOrder.description}
+                  onUseSuggestion={(cause, action) =>
+                    setEditDetail((prev) => ({
+                      ...prev,
+                      rootCause: cause,
+                      actionTaken: prev.actionTaken || action,
+                    }))
+                  }
+                />
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

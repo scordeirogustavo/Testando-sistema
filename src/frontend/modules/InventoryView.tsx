@@ -190,26 +190,26 @@ export function InventoryView({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">Itens Ativos no Almoxarifado</p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums">{parts.length}</p>
+          <p className="mt-1 font-mono text-lg sm:text-2xl font-bold tabular-nums">{parts.length}</p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">Valor Total em Estoque</p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-blue-700">
+          <p className="mt-1 font-mono text-lg sm:text-2xl font-bold tabular-nums text-blue-700">
             {formatCurrencyBRL(totalValue)}
           </p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">Abaixo do Estoque Mínimo</p>
-          <p className={`mt-1 font-mono text-2xl font-bold tabular-nums ${belowMinCount > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+          <p className={`mt-1 font-mono text-lg sm:text-2xl font-bold tabular-nums ${belowMinCount > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
             {belowMinCount}
           </p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-xs text-slate-500">Peças Sem Movimento (+30d)</p>
-          <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-amber-700">
+          <p className="mt-1 font-mono text-lg sm:text-2xl font-bold tabular-nums text-amber-700">
             {stagnantParts.length}
           </p>
         </div>
@@ -264,8 +264,8 @@ export function InventoryView({
       )}
 
       {tab === 'movimentacoes' ? (
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-xs">
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full min-w-[36rem] text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
               <tr>
                 <th className="px-3 py-2.5">Data</th>
@@ -297,8 +297,8 @@ export function InventoryView({
           </table>
         </div>
       ) : tab === 'reservas' ? (
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-xs">
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full min-w-[36rem] text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
               <tr>
                 <th className="px-3 py-2.5">OS</th>
@@ -335,7 +335,7 @@ export function InventoryView({
 
           <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[44rem] text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                   <tr>
                     <th className="px-3 py-2.5">Código</th>

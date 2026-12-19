@@ -126,7 +126,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (mod: ModuleKey) => 
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="h-24 rounded-lg border border-slate-200 bg-white animate-pulse" />
           ))}
@@ -239,7 +239,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (mod: ModuleKey) => 
       )}
 
       {/* 6 Cards Principais */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
@@ -247,7 +247,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (mod: ModuleKey) => 
               key={kpi.label}
               type="button"
               onClick={() => onNavigate(kpi.mod)}
-              className="text-left rounded-lg border border-slate-200 bg-white p-4 hover:border-blue-300 transition-colors"
+              className="min-w-0 text-left rounded-lg border border-slate-200 bg-white p-3 sm:p-4 hover:border-blue-300 transition-colors"
             >
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
                 <span>{kpi.label}</span>
@@ -263,7 +263,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (mod: ModuleKey) => 
       </div>
 
       {/* Faixa de Indicadores de Confiabilidade */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 rounded-lg border border-slate-200 bg-white p-4">
+      <div className="grid grid-cols-2 gap-4 rounded-lg border border-slate-200 bg-white p-4 md:grid-cols-5">
         <div>
           <p className="text-xs font-medium text-slate-500">MTBF (Tempo Médio Entre Falhas)</p>
           <p className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">
@@ -288,7 +288,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (mod: ModuleKey) => 
             {data.indicators.preventiveCompliancePercent.toFixed(1)}%
           </p>
         </div>
-        <div>
+        <div className="col-span-2 md:col-span-1">
           <p className="text-xs font-medium text-slate-500">% Corretiva Emergencial</p>
           <p
             className={`mt-1 font-mono text-xl font-bold tabular-nums ${
@@ -367,7 +367,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (mod: ModuleKey) => 
             </button>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[44rem] text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500">
                   <th className="py-2 pr-3">TAG</th>

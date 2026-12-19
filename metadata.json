@@ -1,5 +1,5 @@
 {
-  "name": "ManutPro ERP",
+  "name": "Disponzo",
   "description": "Sistema industrial completo de gestão de manutenção (CMMS/EAM) para fábricas de pequeno e médio porte.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
