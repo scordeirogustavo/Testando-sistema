@@ -56,6 +56,9 @@ import { RequestsView } from './frontend/modules/RequestsView.tsx';
 import { TeamView } from './frontend/modules/TeamView.tsx';
 import { TpmView } from './frontend/modules/TpmView.tsx';
 import { WorkOrdersView } from './frontend/modules/WorkOrdersView.tsx';
+import { AgendaView, OperatorHomeView, TvView, ReportView, IntegrationsView, AdminExtrasView } from './frontend/modules/DisponzoViews.tsx';
+import { HelpView, HelpButton } from './frontend/components/Help.tsx';
+import { DisponzoLogo } from './frontend/components/DisponzoLogo.tsx';
 import {
   CLIENT_NOTIFICATION_TYPES,
   formatDateTimeBR,
@@ -68,14 +71,15 @@ import {
   type ProfileSlug,
 } from './frontend/types.ts';
 
-type AppModuleKey = ModuleKey | 'aprendizado';
+type AppModuleKey = ModuleKey | 'aprendizado' | 'relatorios' | 'painel_tv' | 'integracoes' | 'admin_extras';
 
 const NAV_ITEMS: Array<{
   key: AppModuleKey;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { key: 'dashboard', label: 'Início', icon: LayoutDashboard },
+  { key: 'agenda', label: 'Agenda', icon: CalendarCheck2 },
   { key: 'ativos', label: 'Ativos / Equipamentos', icon: Cpu },
   { key: 'solicitacoes', label: 'Solicitações', icon: ClipboardList },
   { key: 'ordens_servico', label: 'Ordens de Serviço', icon: Wrench },
@@ -88,15 +92,20 @@ const NAV_ITEMS: Array<{
   { key: 'aprendizado', label: 'Aprendizado', icon: BrainCircuit },
   { key: 'tpm', label: 'TPM / Melhoria', icon: Sparkles },
   { key: 'notificacoes', label: 'Notificações', icon: Bell },
+  { key: 'relatorios', label: 'Relatórios', icon: BarChart3 },
+  { key: 'painel_tv', label: 'Painel de TV', icon: Factory },
+  { key: 'integracoes', label: 'Integrações', icon: Cpu },
   { key: 'administracao', label: 'Administração', icon: Settings },
+  { key: 'admin_extras', label: 'Permissões e configurações', icon: Users },
+  { key: 'ajuda', label: 'Ajuda', icon: Bell },
 ];
 
 /** Atalhos da barra inferior mobile (rótulos curtos para caber em 390px). */
-const BOTTOM_NAV: Array<{ key: ModuleKey; shortLabel: string }> = [
-  { key: 'dashboard', shortLabel: 'Dashboard' },
+const BOTTOM_NAV: Array<{ key: AppModuleKey; shortLabel: string }> = [
+  { key: 'dashboard', shortLabel: 'Início' },
+  { key: 'agenda', shortLabel: 'Agenda' },
   { key: 'ordens_servico', shortLabel: 'Ordens' },
-  { key: 'preventivas', shortLabel: 'Planejadas' },
-  { key: 'notificacoes', shortLabel: 'Notificações' },
+  { key: 'notificacoes', shortLabel: 'Avisos' },
 ];
 
 export default function App() {
@@ -116,6 +125,7 @@ export default function App() {
   const [realProfile, setRealProfile] = useState<Profile | null>(null);
   const [effectiveProfile, setEffectiveProfile] = useState<Profile | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [features, setFeatures] = useState<Record<string, boolean>>({});
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifTypeFilter, setNotifTypeFilter] = useState<string>('');
@@ -239,11 +249,11 @@ export default function App() {
     const onChanged = () => {
       refreshNotifications();
     };
-    window.addEventListener('manutpro:notifications-changed', onChanged);
+    window.addEventListener('disponzo:notifications-changed', onChanged);
 
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('manutpro:notifications-changed', onChanged);
+      window.removeEventListener('disponzo:notifications-changed', onChanged);
     };
   }, [inClientErp, refreshNotifications]);
 
@@ -256,6 +266,7 @@ export default function App() {
       profiles: Profile[];
       notifications: NotificationItem[];
       unreadCount: number;
+      features?: Record<string, boolean>;
     }>('/auth/me');
     setUser(me.user);
     setCompany(me.company);
@@ -264,17 +275,22 @@ export default function App() {
     setProfiles(me.profiles.filter((p) => p.slug !== 'super_admin'));
     setNotifications(me.notifications);
     setUnreadCount(me.unreadCount);
+    if (me.features) setFeatures(me.features);
     setNotifRefreshKey((k) => k + 1);
 
     const allowedByPlan = (mod: AppModuleKey) => {
       if (mod === 'aprendizado') return me.company?.learningEnabled === true;
-      if (me.user.isSuperAdmin || mod === 'notificacoes') return true;
+      if (me.user.isSuperAdmin || mod === 'notificacoes' || mod === 'ajuda' || mod === 'agenda') return true;
+      if (mod === 'relatorios' || mod === 'painel_tv' || mod === 'integracoes' || mod === 'admin_extras') return true;
       if (!me.company?.enabledModules?.length) return true;
       return me.company.enabledModules.includes(mod);
     };
     const canView = (mod: AppModuleKey) =>
       mod === 'aprendizado'
         ? Boolean(me.effectiveProfile.permissions.indicadores?.view)
+        : mod === 'relatorios' ? Boolean(me.features?.relatorios ?? me.effectiveProfile.permissions.indicadores?.view)
+        : mod === 'painel_tv' ? Boolean(me.features?.painel_tv ?? me.effectiveProfile.permissions.dashboard?.view)
+        : mod === 'integracoes' || mod === 'admin_extras' ? Boolean(me.user.isSuperAdmin || me.effectiveProfile.permissions.administracao?.view)
         : Boolean(me.effectiveProfile.permissions[mod]?.view);
     const firstAllowed = NAV_ITEMS.find((n) => canView(n.key) && allowedByPlan(n.key));
     const canViewActive = canView(activeModule) && allowedByPlan(activeModule);
@@ -290,6 +306,7 @@ export default function App() {
     profile: Profile;
     effectiveProfile: Profile;
     profiles: Profile[];
+    features?: Record<string, boolean>;
   }) {
     setBlockedInfo(null);
     setAuthToken(payload.token);
@@ -299,6 +316,7 @@ export default function App() {
     setRealProfile(payload.profile);
     setEffectiveProfile(payload.effectiveProfile);
     setProfiles(payload.profiles.filter((p) => p.slug !== 'super_admin'));
+    if (payload.features) setFeatures(payload.features);
     setDismissedToastIds([]);
 
     if (payload.user.isSuperAdmin) {
@@ -310,7 +328,7 @@ export default function App() {
       setSelectedCompanyId(null);
       setCompany(payload.company || null);
       const firstAllowed = NAV_ITEMS.find(
-        (n) => n.key !== 'aprendizado' && payload.effectiveProfile.permissions[n.key]?.view,
+        (n) => n.key !== 'aprendizado' && n.key !== 'relatorios' && n.key !== 'painel_tv' && n.key !== 'integracoes' && n.key !== 'admin_extras' && payload.effectiveProfile.permissions[n.key]?.view,
       );
       setActiveModule(firstAllowed ? firstAllowed.key : 'solicitacoes');
       loadMe().catch(() => {});
@@ -405,7 +423,7 @@ export default function App() {
   if (!authStatus.loaded) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-100 text-sm text-slate-600">
-        Carregando ManutPro ERP...
+        Carregando Disponzo...
       </div>
     );
   }
@@ -448,9 +466,14 @@ export default function App() {
       // Desativado por padrão: sem flag do Dono, o item nem existe no menu.
       return learningEnabled && Boolean(effectiveProfile.permissions.indicadores?.view);
     }
+    if (item.key === 'relatorios') return Boolean(features.relatorios ?? effectiveProfile.permissions.indicadores?.view);
+    if (item.key === 'painel_tv') return Boolean(features.painel_tv ?? effectiveProfile.permissions.dashboard?.view);
+    if (item.key === 'integracoes' || item.key === 'admin_extras') {
+      return Boolean(user.isSuperAdmin || effectiveProfile.permissions.administracao?.view);
+    }
     if (!effectiveProfile.permissions[item.key]?.view) return false;
     if (!user.isSuperAdmin && company?.enabledModules?.length) {
-      if (item.key !== 'notificacoes' && !company.enabledModules.includes(item.key)) {
+      if (item.key !== 'notificacoes' && item.key !== 'ajuda' && item.key !== 'agenda' && !company.enabledModules.includes(item.key)) {
         return false;
       }
     }
@@ -458,9 +481,13 @@ export default function App() {
   });
   const currentNav = NAV_ITEMS.find((n) => n.key === activeModule) || visibleNav[0];
   const currentPermission =
-    activeModule === 'aprendizado'
+    activeModule === 'aprendizado' || activeModule === 'relatorios'
       ? effectiveProfile.permissions.indicadores
-      : effectiveProfile.permissions[activeModule] || {
+      : activeModule === 'painel_tv'
+        ? effectiveProfile.permissions.dashboard
+        : activeModule === 'integracoes' || activeModule === 'admin_extras'
+          ? effectiveProfile.permissions.administracao
+          : effectiveProfile.permissions[activeModule] || {
     view: false,
     create: false,
     edit: false,
@@ -483,7 +510,22 @@ export default function App() {
   function renderActiveModule() {
     switch (activeModule) {
       case 'dashboard':
+        if ((effectiveProfile!.slug === 'tecnico' || effectiveProfile!.slug === 'operador') && !user!.isSuperAdmin) {
+          return <OperatorHomeView key={`op-${tenantRefreshKey}`} userName={user!.name} features={features} profileSlug={effectiveProfile!.slug} isOwner={false} onNavigate={(m: string) => setActiveModule(m as AppModuleKey)} />;
+        }
         return <DashboardView key={`dash-${tenantRefreshKey}`} onNavigate={setActiveModule} />;
+      case 'agenda':
+        return <AgendaView key={`agenda-${tenantRefreshKey}`} features={features} profileSlug={effectiveProfile!.slug} isOwner={Boolean(user!.isSuperAdmin)} />;
+      case 'ajuda':
+        return <HelpView key={`help-${tenantRefreshKey}`} features={features} isOwner={Boolean(user!.isSuperAdmin)} />;
+      case 'relatorios':
+        return <ReportView key={`rep-${tenantRefreshKey}`} features={features} />;
+      case 'painel_tv':
+        return <TvView key={`tv-${tenantRefreshKey}`} />;
+      case 'integracoes':
+        return <IntegrationsView key={`int-${tenantRefreshKey}`} />;
+      case 'admin_extras':
+        return <AdminExtrasView key={`admex-${tenantRefreshKey}`} isOwner={Boolean(user!.isSuperAdmin)} />;
       case 'ativos':
         return <AssetsView key={`assets-${tenantRefreshKey}`} permission={currentPermission} />;
       case 'solicitacoes':
@@ -587,7 +629,7 @@ export default function App() {
               </span>
               <div className="min-w-0">
                 <span className="font-display text-base font-bold tracking-tight text-white block truncate">
-                  ManutPro ERP
+                  Disponzo
                 </span>
                 <span className="text-[11px] font-medium text-slate-400 block truncate">
                   {company?.name || 'Empresa Cliente'}
@@ -668,7 +710,7 @@ export default function App() {
         <div className="flex-1 flex flex-col min-w-0">
           {/*
             Barra superior fixa e compacta.
-            Mobile: hambúrguer + logo ManutPro + sino + avatar.
+            Mobile: hambúrguer + logo Disponzo + sino + avatar.
             Desktop: título do módulo + perfil ativo (como antes).
           */}
           <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur sm:px-4 lg:min-h-0 lg:px-6 lg:py-3">
@@ -688,12 +730,12 @@ export default function App() {
                   <Factory className="h-4.5 w-4.5" />
                 </span>
                 <span className="font-display text-base font-bold tracking-tight text-slate-900">
-                  ManutPro
+                  Disponzo
                 </span>
               </div>
               <div className="hidden min-w-0 lg:block">
                 <h1 className="font-display text-lg font-semibold text-slate-900 truncate">
-                  {currentNav?.label || 'ManutPro ERP'}
+                  {currentNav?.label || 'Disponzo'}
                 </h1>
                 <p className="text-xs text-slate-500 truncate">
                   {company?.name || 'Empresa Cliente'} · Perfil ativo: {effectiveProfile.name}
@@ -920,7 +962,7 @@ export default function App() {
           <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-4 p-4 pb-24 lg:p-6">
             {/* Título do módulo no mobile (a barra superior mostra a logo) */}
             <h1 className="font-display text-lg font-semibold text-slate-900 lg:hidden">
-              {currentNav?.label || 'ManutPro ERP'}
+              {currentNav?.label || 'Disponzo'}
             </h1>
             {company &&
               company.onboardingCompleted === false &&

@@ -133,7 +133,7 @@ function makeMinimalDb(): DatabaseState {
     preventivePlans: [],
     preventiveMergeHistory: [],
     dismissedMergePairs: [],
-    learningSuggestions: [],
+    learningSuggestions: [], companyUnits: [], instruments: [], serviceContracts: [], externalCalls: [],
     suppliers: [],
     purchaseRequests: [],
     failureAnalyses: [],

@@ -18,7 +18,7 @@ async function startServer() {
   assertProductionConfig();
   await initDb();
 
-  // Rotas REST da API ManutPro ERP
+  // Rotas REST da API Disponzo ERP
   app.use('/api', createApiRouter());
 
   // Tratamento de erros JSON para /api/*
@@ -41,11 +41,11 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`ManutPro ERP ativo na porta ${PORT}`);
+    console.log(`Disponzo ERP ativo na porta ${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Erro fatal ao iniciar servidor ManutPro ERP:', err);
+  console.error('Erro fatal ao iniciar servidor Disponzo ERP:', err);
   process.exit(1);
 });

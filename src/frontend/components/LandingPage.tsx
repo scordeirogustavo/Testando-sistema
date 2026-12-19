@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DisponzoLogo } from './DisponzoLogo.tsx';
 import {
   ArrowRight,
   BarChart3,
@@ -20,7 +21,7 @@ import {
 } from 'lucide-react';
 
 /**
- * Página inicial comercial do ManutPro.
+ * Página inicial comercial do Disponzo.
  *
  * Linguagem voltada ao cliente final (indústrias e fábricas).
  * Não exibe informações internas da operação do produto.
@@ -74,7 +75,7 @@ const FEATURES = [
   {
     icon: Sparkles,
     title: 'Alerta para juntar preventivas',
-    text: 'Quando uma preventiva semanal e uma mensal do mesmo equipamento caem perto, o ManutPro avisa e oferece executar as duas juntas, numa única parada.',
+    text: 'Quando uma preventiva semanal e uma mensal do mesmo equipamento caem perto, o Disponzo avisa e oferece executar as duas juntas, numa única parada.',
   },
   {
     icon: Wrench,
@@ -169,7 +170,7 @@ const PLANS = [
 const FAQ = [
   {
     q: 'Preciso instalar algum programa?',
-    a: 'Não. O ManutPro funciona no navegador, no computador, tablet e celular. Cada usuário entra com seu e-mail e senha e enxerga apenas o que o perfil dele permite.',
+    a: 'Não. O Disponzo funciona no navegador, no computador, tablet e celular. Cada usuário entra com seu e-mail e senha e enxerga apenas o que o perfil dele permite.',
   },
   {
     q: 'Serve para uma fábrica pequena?',
@@ -193,12 +194,12 @@ function Logo({ dark = false }: { dark?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5">
       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
-        <Factory className="h-5 w-5" aria-hidden="true" />
+        <DisponzoLogo size={28} />
       </span>
       <span
         className={`font-display text-xl font-bold tracking-tight ${dark ? 'text-white' : 'text-slate-900'}`}
       >
-        ManutPro
+        Disponzo
       </span>
     </span>
   );
@@ -210,7 +211,7 @@ function DashboardMockup() {
     <div
       className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xl shadow-slate-900/5 sm:p-5"
       role="img"
-      aria-label="Ilustração do painel do ManutPro com indicadores de manutenção, preventivas da semana e ordens de serviço"
+      aria-label="Ilustração do painel do Disponzo com indicadores de manutenção, preventivas da semana e ordens de serviço"
     >
       <div className="flex items-center justify-between border-b border-slate-100 pb-3">
         <span className="text-sm font-semibold text-slate-900">Painel de manutenção</span>
@@ -293,7 +294,7 @@ function DemoForm() {
       );
       return;
     }
-    const subject = encodeURIComponent(`Solicitação de demonstração — ManutPro (${form.empresa})`);
+    const subject = encodeURIComponent(`Solicitação de demonstração — Disponzo (${form.empresa})`);
     const body = encodeURIComponent(
       [
         `Nome: ${form.nome}`,
@@ -301,7 +302,7 @@ function DemoForm() {
         `E-mail: ${form.email}`,
         form.telefone ? `Telefone/WhatsApp: ${form.telefone}` : '',
         '',
-        form.mensagem || 'Gostaria de conhecer o ManutPro em uma demonstração.',
+        form.mensagem || 'Gostaria de conhecer o Disponzo em uma demonstração.',
       ]
         .filter(Boolean)
         .join('\n'),
@@ -418,7 +419,7 @@ export function LandingPage({ onLogin }: { onLogin: () => void }) {
 
       <header className="sticky top-0 z-40 border-b border-slate-100 bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <a href="#inicio" aria-label="ManutPro — página inicial">
+          <a href="#inicio" aria-label="Disponzo — página inicial">
             <Logo />
           </a>
           <nav className="hidden items-center gap-7 lg:flex" aria-label="Navegação principal">
@@ -498,7 +499,7 @@ export function LandingPage({ onLogin }: { onLogin: () => void }) {
                 Menos máquina parada. Mais manutenção planejada.
               </h1>
               <p className="mt-5 text-lg leading-relaxed text-slate-600">
-                O ManutPro organiza equipamentos, preventivas, ordens de serviço, peças e
+                O Disponzo organiza equipamentos, preventivas, ordens de serviço, peças e
                 indicadores da sua fábrica em um só lugar — para a equipe parar de apagar incêndio
                 e começar a prevenir a falha.
               </p>
@@ -638,7 +639,7 @@ export function LandingPage({ onLogin }: { onLogin: () => void }) {
               <div>
                 <h3 className="flex items-center gap-2 font-display text-2xl font-bold text-slate-900">
                   <Layers className="h-6 w-6 text-blue-600" aria-hidden="true" />
-                  Para quem é o ManutPro
+                  Para quem é o Disponzo
                 </h3>
                 <ul className="mt-5 space-y-3">
                   {AUDIENCE.map((item) => (
@@ -763,7 +764,7 @@ export function LandingPage({ onLogin }: { onLogin: () => void }) {
           <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 sm:px-6 lg:grid-cols-2">
             <div className="text-white">
               <h2 className="font-display text-3xl font-bold tracking-tight">
-                Veja o ManutPro funcionando na sua realidade
+                Veja o Disponzo funcionando na sua realidade
               </h2>
               <p className="mt-4 text-lg leading-relaxed text-slate-300">
                 Conte como a manutenção funciona hoje na sua fábrica e mostramos, numa
@@ -830,7 +831,7 @@ export function LandingPage({ onLogin }: { onLogin: () => void }) {
         </div>
         <div className="mx-auto mt-8 max-w-6xl px-4 sm:px-6">
           <p className="border-t border-slate-100 pt-6 text-xs text-slate-500">
-            © {new Date().getFullYear()} ManutPro. Todos os direitos reservados.
+            © {new Date().getFullYear()} Disponzo. Todos os direitos reservados.
           </p>
         </div>
       </footer>

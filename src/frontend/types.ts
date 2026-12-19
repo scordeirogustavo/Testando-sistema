@@ -8,7 +8,15 @@ export type ProfileSlug =
   | 'operador'
   | 'almoxarife';
 
+export type FeatureKey =
+  | 'agenda' | 'planejadas' | 'criar_planejadas' | 'criar_os' | 'atribuir_responsavel'
+  | 'reagendar' | 'executar_servico' | 'checklist' | 'parecer_tecnico' | 'estoque'
+  | 'baixar_pecas' | 'compras' | 'aprovar_compras' | 'indicadores' | 'equipamentos'
+  | 'gerenciar_usuarios' | 'relatorios' | 'painel_tv' | 'auditoria' | 'importar_exportar';
+
 export type ModuleKey =
+  | 'agenda'
+  | 'ajuda'
   | 'dashboard'
   | 'ativos'
   | 'solicitacoes'
@@ -120,6 +128,10 @@ export interface CompanySettings {
   onboardingStep?: number;
   /** Aprendizado: desativado por padrão; só o Dono ativa por empresa. */
   learningEnabled?: boolean;
+  accessCode?: string;
+  operatorBlocks?: Record<string, boolean>;
+  operatorNotice?: string;
+  operatorWeeklyGoal?: number;
   enabledModules?: ModuleKey[];
   maxUsers?: number;
   maxEquipment?: number;

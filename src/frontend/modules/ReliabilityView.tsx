@@ -101,7 +101,7 @@ export function ReliabilityView({ permission }: { permission: ModulePermission }
   function handleExportCsv() {
     if (!data) return;
     exportToCsv(
-      'ManutPro_Indicadores_Confiabilidade.csv',
+      'Disponzo_Indicadores_Confiabilidade.csv',
       ['TAG', 'Equipamento', 'Área', 'Falhas', 'MTBF (h)', 'MTTR (h)', 'Disponibilidade (%)', 'Custo Total (R$)'],
       data.byAsset.map((r) => [
         r.tag,

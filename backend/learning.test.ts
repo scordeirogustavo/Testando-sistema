@@ -263,15 +263,18 @@ test('rotas: flag desligada não expõe nada; só o dono ativa; decisão registr
     body: JSON.stringify({ password: 'SenhaForte123', syncDemoUsers: true }),
   });
   const login = async (email: string) => {
+    const companyCode = email.includes('courosul') ? 'COUROSUL'
+      : email.includes('disponzo') ? undefined : 'CALCBRASIL';
     const res = await call('/auth/login', {
-      method: 'POST', body: JSON.stringify({ email, password: 'SenhaForte123' }),
+      method: 'POST',
+      body: JSON.stringify({ companyCode, identifier: email, password: 'SenhaForte123' }),
     });
     assert.equal(res.status, 200, `${email}: ${JSON.stringify(res.body)}`);
     return res.body.token as string;
   };
   const tokenAdmin = await login('admin@calcadosbrasil.com.br');
   const tokenAdminB = await login('admin@courosul.com.br');
-  const tokenOwner = await login('dono@manutpro.com.br');
+  const tokenOwner = await login('dono@disponzo.com.br');
 
   // Demo nasce desativado: overview/similar/refresh = 404, sem cálculo exposto
   const db = getDb();

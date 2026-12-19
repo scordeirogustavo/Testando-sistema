@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { ApiError, apiRequest, type BlockedAccountInfo } from '../api.ts';
+import { DisponzoLogo } from './DisponzoLogo.tsx';
 import {
   formatCurrencyBRL,
   type AuthUser,
@@ -122,11 +123,9 @@ const primaryButtonClass =
 function Brand() {
   return (
     <div className="flex flex-col items-center text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white">
-        <Factory className="h-6 w-6" aria-hidden="true" />
-      </span>
+      <DisponzoLogo size={56} />
       <span className="mt-3 font-display text-2xl font-bold tracking-tight text-slate-900">
-        ManutPro
+        Disponzo
       </span>
     </div>
   );
@@ -190,6 +189,13 @@ export function LoginView({
     companyName: string;
   } | null>(null);
   const [inviteError, setInviteError] = useState('');
+  const [companyCode, setCompanyCode] = useState(() =>
+    typeof window === 'undefined' ? '' : window.localStorage.getItem('disponzo-company-code') || '',
+  );
+  const [companyName, setCompanyName] = useState('');
+  const [ownerMode, setOwnerMode] = useState(false);
+  const [usePin, setUsePin] = useState(false);
+  const [pin, setPin] = useState('');
 
   useEffect(() => {
     if (!setupToken) return;
@@ -266,30 +272,53 @@ export function LoginView({
     }
   }
 
+  async function handleCompanyCode(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    const code = companyCode.trim().toUpperCase();
+    if (!code) { setError('Informe o código da empresa.'); return; }
+    setLoading(true);
+    try {
+      const res = await apiRequest<{ ok: boolean; companyName: string }>('/auth/company-code', {
+        method: 'POST', body: JSON.stringify({ code }),
+      });
+      setCompanyCode(code);
+      setCompanyName(res.companyName);
+      window.localStorage.setItem('disponzo-company-code', code);
+    } catch {
+      setCompanyName('');
+      setError('Código da empresa não encontrado. Confira e tente novamente.');
+    } finally { setLoading(false); }
+  }
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     setBlockedInfo(null);
-    if (!email.trim() || !password) {
-      setError('Informe e-mail e senha para continuar.');
+    if (!email.trim() || (!usePin && !password) || (usePin && !pin)) {
+      setError(usePin ? 'Informe usuário e PIN.' : 'Informe usuário/e-mail e senha.');
+      return;
+    }
+    if (!ownerMode && !companyName) {
+      setError('Primeiro confirme o código da empresa.');
       return;
     }
     setLoading(true);
     try {
       const res = await apiRequest<AuthSuccessPayload>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          companyCode: ownerMode ? undefined : companyCode.trim().toUpperCase(),
+          identifier: email.trim(),
+          email: email.trim(),
+          ...(usePin ? { pin } : { password }),
+        }),
       });
       onSuccess(res);
     } catch (err) {
-      if (err instanceof ApiError && err.blockedInfo) {
-        setBlockedInfo(err.blockedInfo);
-      } else {
-        setError(err instanceof Error ? err.message : 'Falha ao autenticar.');
-      }
-    } finally {
-      setLoading(false);
-    }
+      if (err instanceof ApiError && err.blockedInfo) setBlockedInfo(err.blockedInfo);
+      else setError(err instanceof Error ? err.message : 'Falha ao autenticar.');
+    } finally { setLoading(false); }
   }
 
   return (
@@ -455,72 +484,94 @@ export function LoginView({
             </button>
           </form>
         ) : (
-          <form onSubmit={handleLogin} className="mt-8 space-y-4">
+          <div className="mt-8 space-y-4">
             <h1 className="text-center font-display text-xl font-semibold text-slate-900">
-              Entrar na sua conta
+              {ownerMode ? 'Acesso do dono do programa' : companyName ? `Entrar — ${companyName}` : 'Entrar na sua empresa'}
             </h1>
             {error && <ErrorBox message={error} />}
-            <div>
-              <label htmlFor="login-email" className={labelClass}>
-                E-mail
-              </label>
-              <input
-                id="login-email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="voce@suaempresa.com.br"
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label htmlFor="login-pass" className={labelClass}>
-                Senha
-              </label>
-              <input
-                id="login-pass"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={inputClass}
-              />
-            </div>
-            <button type="submit" disabled={loading} className={primaryButtonClass}>
-              {loading ? 'Entrando...' : 'Entrar'}
+            {!ownerMode && !companyName && (
+              <form onSubmit={handleCompanyCode} className="space-y-4">
+                <div>
+                  <label htmlFor="company-code" className={labelClass}>Código da empresa</label>
+                  <input id="company-code" type="text" required autoCapitalize="characters" autoComplete="organization"
+                    value={companyCode} onChange={(e) => setCompanyCode(e.target.value.toUpperCase())}
+                    placeholder="Ex.: CALCBRASIL" className={inputClass} />
+                </div>
+                <button type="submit" disabled={loading} className={primaryButtonClass}>
+                  {loading ? 'Confirmando...' : 'Continuar'}
+                </button>
+              </form>
+            )}
+            {(ownerMode || companyName) && (
+              <form onSubmit={handleLogin} className="space-y-4">
+                {!ownerMode && (
+                  <button type="button" className="text-xs font-medium text-blue-700 hover:underline"
+                    onClick={() => { setCompanyName(''); setPassword(''); setPin(''); }}>
+                    Trocar de empresa ({companyCode})
+                  </button>
+                )}
+                <div>
+                  <label htmlFor="login-email" className={labelClass}>Usuário ou e-mail</label>
+                  <input id="login-email" type="text" required autoComplete="username"
+                    value={email} onChange={(e) => setEmail(e.target.value)}
+                    placeholder={usePin ? 'Ex.: joao.ferreira' : 'voce@suaempresa.com.br'} className={inputClass} />
+                </div>
+                {usePin ? (
+                  <div>
+                    <label htmlFor="login-pin" className={labelClass}>PIN rápido</label>
+                    <input id="login-pin" type="password" required inputMode="numeric" autoComplete="one-time-code"
+                      value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="••••" className={inputClass} />
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="login-pass" className={labelClass}>Senha</label>
+                    <input id="login-pass" type="password" required autoComplete="current-password"
+                      value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+                  </div>
+                )}
+                <button type="submit" disabled={loading} className={primaryButtonClass}>
+                  {loading ? 'Entrando...' : 'Entrar'}
+                </button>
+                {!ownerMode && (
+                  <button type="button" className="w-full text-center text-xs font-medium text-blue-700 hover:underline"
+                    onClick={() => { setUsePin(!usePin); setPassword(''); setPin(''); }}>
+                    {usePin ? 'Entrar com senha' : 'Entrar com PIN rápido (tablet compartilhado)'}
+                  </button>
+                )}
+              </form>
+            )}
+            <button type="button" className="w-full text-center text-xs font-medium text-slate-500 hover:text-slate-800 hover:underline"
+              onClick={() => { setOwnerMode(!ownerMode); setUsePin(false); setError(''); }}>
+              {ownerMode ? 'Sou funcionário de uma empresa' : 'Sou o dono do programa'}
             </button>
-
             {demoMode && demoAccounts.length > 0 && (
               <div className="border-t border-slate-200 pt-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Acesso rápido — demonstração
-                </p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Acesso rápido — demonstração</p>
                 <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto pr-1">
                   {demoAccounts.map((acc) => (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      onClick={() => setEmail(acc.email)}
-                      className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-left text-xs transition-colors hover:border-blue-200 hover:bg-blue-50/50 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                    >
+                    <button key={acc.email} type="button"
+                      onClick={() => {
+                        setEmail(acc.email);
+                        if (acc.isSuperAdmin) { setOwnerMode(true); }
+                        else {
+                          setOwnerMode(false);
+                          const code = acc.companyId === 1 ? 'CALCBRASIL' : acc.companyId === 2 ? 'COUROSUL' : 'METALNOVA';
+                          setCompanyCode(code); setCompanyName(acc.companyName || code);
+                        }
+                      }}
+                      className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-left text-xs transition-colors hover:border-blue-200 hover:bg-blue-50/50 focus:outline-none focus:ring-2 focus:ring-blue-600">
                       <span className="min-w-0">
-                        <span className="block truncate font-semibold text-slate-800">
-                          {acc.profileName}
-                          {acc.companyName ? ` · ${acc.companyName}` : ''}
-                        </span>
-                        <span className="block truncate font-mono text-[11px] text-slate-500">
-                          {acc.email}
-                        </span>
+                        <span className="block truncate font-semibold text-slate-800">{acc.profileName}{acc.companyName ? ` · ${acc.companyName}` : ''}</span>
+                        <span className="block truncate font-mono text-[11px] text-slate-500">{acc.email}</span>
                       </span>
                     </button>
                   ))}
                 </div>
+                <p className="mt-2 text-[11px] text-slate-500">PIN demo do técnico João: 4826 (usuário joao.ferreira, código CALCBRASIL).</p>
               </div>
             )}
-          </form>
+          </div>
         )}
 
         {onBackToHome && !setupToken && (

@@ -49,6 +49,7 @@ import { calculateAbcClassification, calculateWorkOrderCost, round2 } from './ca
 import { defaultNotificationPreferences, syncAutomaticNotifications } from './notifications.ts';
 import { inferFrequencyKind } from './planning.ts';
 import { dateOnlyInSaoPaulo, isDemoMode } from './config.ts';
+import { hashPassword } from './auth.ts';
 import {
   createPool,
   loadState,
@@ -78,6 +79,8 @@ function buildDefaultProfiles(): Profile[] {
   const createMatrix = (
     overrides: Partial<Record<ModuleKey, ModulePermission>>,
   ): Record<ModuleKey, ModulePermission> => ({
+    agenda: readOnly,
+    ajuda: readOnly,
     dashboard: readOnly,
     ativos: readOnly,
     solicitacoes: readOnly,
@@ -100,6 +103,8 @@ function buildDefaultProfiles(): Profile[] {
       name: 'Administrador da Empresa',
       description: 'Acesso total à própria empresa, usuários, permissões e auditoria.',
       permissions: createMatrix({
+        agenda: readOnly,
+        ajuda: readOnly,
         dashboard: full,
         ativos: full,
         solicitacoes: full,
@@ -120,6 +125,8 @@ function buildDefaultProfiles(): Profile[] {
       name: 'Gestor de Manutenção',
       description: 'Dashboards, indicadores, aprovações de compras e OS e relatórios.',
       permissions: createMatrix({
+        agenda: readOnly,
+        ajuda: readOnly,
         dashboard: readOnly,
         ativos: makePerm(true, true, true, false, true),
         solicitacoes: makePerm(true, true, true, false, true),
@@ -139,6 +146,8 @@ function buildDefaultProfiles(): Profile[] {
       name: 'PCM / Planejador',
       description: 'Planos preventivos, programação semanal, reservas e backlog.',
       permissions: createMatrix({
+        agenda: readOnly,
+        ajuda: readOnly,
         dashboard: readOnly,
         ativos: makePerm(true, true, true, false, false),
         solicitacoes: makePerm(true, true, true, false, true),
@@ -158,6 +167,8 @@ function buildDefaultProfiles(): Profile[] {
       name: 'Supervisor',
       description: 'Distribui equipe, aprova solicitações e acompanha ordens de serviço.',
       permissions: createMatrix({
+        agenda: readOnly,
+        ajuda: readOnly,
         dashboard: readOnly,
         ativos: makePerm(true, false, true, false, false),
         solicitacoes: makePerm(true, true, true, false, true),
@@ -177,6 +188,8 @@ function buildDefaultProfiles(): Profile[] {
       name: 'Técnico',
       description: 'Executa OS, aponta horas, baixa peças e preenche checklist.',
       permissions: createMatrix({
+        agenda: readOnly,
+        ajuda: readOnly,
         dashboard: readOnly,
         ativos: readOnly,
         solicitacoes: makePerm(true, true, false, false, false),
@@ -196,6 +209,8 @@ function buildDefaultProfiles(): Profile[] {
       name: 'Operador / Solicitante',
       description: 'Abre solicitações de serviço, etiquetas TPM e acompanha status.',
       permissions: createMatrix({
+        agenda: readOnly,
+        ajuda: readOnly,
         dashboard: none,
         ativos: readOnly,
         solicitacoes: makePerm(true, true, false, false, false),
@@ -215,6 +230,8 @@ function buildDefaultProfiles(): Profile[] {
       name: 'Almoxarife',
       description: 'Controla estoque, movimentações, inventário e compras.',
       permissions: createMatrix({
+        agenda: readOnly,
+        ajuda: readOnly,
         dashboard: readOnly,
         ativos: readOnly,
         solicitacoes: none,
@@ -234,6 +251,8 @@ function buildDefaultProfiles(): Profile[] {
       name: 'Dono do Sistema',
       description: 'Acesso exclusivo ao Painel do Dono: empresas clientes, planos, faturas e acesso assistido ao ERP.',
       permissions: createMatrix({
+        agenda: readOnly,
+        ajuda: readOnly,
         dashboard: full,
         ativos: full,
         solicitacoes: full,
@@ -640,6 +659,10 @@ export function buildSeedDatabase(): DatabaseState {
       retentionDays: 90,
       onboardingCompleted: true,
       learningEnabled: false,
+      accessCode: 'CALCBRASIL',
+      operatorBlocks: { proximos7dias: true, recado: true, metaSemana: true },
+      operatorNotice: 'Prioridade da semana: preventivas das máquinas críticas.',
+      operatorWeeklyGoal: 12,
       onboardingStep: 5,
       active: true,
       createdAt: daysOffsetISO(-360),
@@ -673,6 +696,8 @@ export function buildSeedDatabase(): DatabaseState {
       retentionDays: 90,
       onboardingCompleted: true,
       learningEnabled: false,
+      accessCode: 'COUROSUL',
+      operatorBlocks: {},
       onboardingStep: 5,
       active: true,
       createdAt: daysOffsetISO(-10), // novo cliente no mês!
@@ -706,6 +731,8 @@ export function buildSeedDatabase(): DatabaseState {
       retentionDays: 90,
       onboardingCompleted: true,
       learningEnabled: false,
+      accessCode: 'METALNOVA',
+      operatorBlocks: {},
       onboardingStep: 5,
       active: true,
       createdAt: daysOffsetISO(-120),
@@ -727,9 +754,9 @@ export function buildSeedDatabase(): DatabaseState {
       profileId: 8,
       isSuperAdmin: true,
       name: 'Ricardo Almeida',
-      email: 'dono@manutpro.com.br',
+      email: 'dono@disponzo.com.br',
       passwordHash: '',
-      department: 'Diretoria ManutPro SaaS',
+      department: 'Diretoria Disponzo SaaS',
       active: true,
       notificationPreferences: defaultNotificationPreferences(),
       createdAt: daysOffsetISO(-400),
@@ -804,6 +831,8 @@ export function buildSeedDatabase(): DatabaseState {
       isDemo: true,
       name: 'João Paulo Ferreira',
       email: 'tecnico@calcadosbrasil.com.br',
+      username: 'joao.ferreira',
+      pinHash: hashPassword('4826'),
       passwordHash: '',
       department: 'Manutenção Mecânica',
       active: true,
@@ -1250,7 +1279,7 @@ export function buildSeedDatabase(): DatabaseState {
       status: 'operando',
       operatingHours: 0,
       acquisitionValue: 0,
-      qrCodePayload: 'MANUTPRO:ASSET:PLT-FRANCA-01',
+      qrCodePayload: 'disponzo://asset/CALCBRASIL/PLT-FRANCA-01',
       createdAt: daysOffsetISO(-360),
       deletedAt: null,
     },
@@ -1272,7 +1301,7 @@ export function buildSeedDatabase(): DatabaseState {
       status: 'operando',
       operatingHours: 0,
       acquisitionValue: 0,
-      qrCodePayload: 'MANUTPRO:ASSET:AREA-CORTE',
+      qrCodePayload: 'disponzo://asset/CALCBRASIL/AREA-CORTE',
       createdAt: daysOffsetISO(-360),
       deletedAt: null,
     },
@@ -1294,7 +1323,7 @@ export function buildSeedDatabase(): DatabaseState {
       status: 'operando',
       operatingHours: 0,
       acquisitionValue: 0,
-      qrCodePayload: 'MANUTPRO:ASSET:AREA-COSTURA',
+      qrCodePayload: 'disponzo://asset/CALCBRASIL/AREA-COSTURA',
       createdAt: daysOffsetISO(-360),
       deletedAt: null,
     },
@@ -1316,7 +1345,7 @@ export function buildSeedDatabase(): DatabaseState {
       status: 'operando',
       operatingHours: 0,
       acquisitionValue: 0,
-      qrCodePayload: 'MANUTPRO:ASSET:AREA-MONTAGEM',
+      qrCodePayload: 'disponzo://asset/CALCBRASIL/AREA-MONTAGEM',
       createdAt: daysOffsetISO(-360),
       deletedAt: null,
     },
@@ -1338,7 +1367,7 @@ export function buildSeedDatabase(): DatabaseState {
       status: 'operando',
       operatingHours: 0,
       acquisitionValue: 0,
-      qrCodePayload: 'MANUTPRO:ASSET:LIN-CORTE-01',
+      qrCodePayload: 'disponzo://asset/CALCBRASIL/LIN-CORTE-01',
       createdAt: daysOffsetISO(-360),
       deletedAt: null,
     },
@@ -1360,7 +1389,7 @@ export function buildSeedDatabase(): DatabaseState {
       status: 'operando',
       operatingHours: 0,
       acquisitionValue: 0,
-      qrCodePayload: 'MANUTPRO:ASSET:LIN-COST-01',
+      qrCodePayload: 'disponzo://asset/CALCBRASIL/LIN-COST-01',
       createdAt: daysOffsetISO(-360),
       deletedAt: null,
     },
@@ -1382,7 +1411,7 @@ export function buildSeedDatabase(): DatabaseState {
       status: 'operando',
       operatingHours: 0,
       acquisitionValue: 0,
-      qrCodePayload: 'MANUTPRO:ASSET:LIN-MONT-01',
+      qrCodePayload: 'disponzo://asset/CALCBRASIL/LIN-MONT-01',
       createdAt: daysOffsetISO(-360),
       deletedAt: null,
     },
@@ -1407,7 +1436,7 @@ export function buildSeedDatabase(): DatabaseState {
       status: 'parado',
       operatingHours: 9150,
       acquisitionValue: 24000,
-      qrCodePayload: 'MANUTPRO:ASSET:COR-PRN-02-UH',
+      qrCodePayload: 'disponzo://asset/CALCBRASIL/COR-PRN-02-UH',
       createdAt: daysOffsetISO(-250),
       deletedAt: null,
     },
@@ -1429,7 +1458,7 @@ export function buildSeedDatabase(): DatabaseState {
       status: 'parado',
       operatingHours: 8960,
       acquisitionValue: 31000,
-      qrCodePayload: 'MANUTPRO:ASSET:MON-INJ-02-CLP',
+      qrCodePayload: 'disponzo://asset/CALCBRASIL/MON-INJ-02-CLP',
       createdAt: daysOffsetISO(-250),
       deletedAt: null,
     },
@@ -1451,7 +1480,7 @@ export function buildSeedDatabase(): DatabaseState {
       status: 'operando',
       operatingHours: 14200,
       acquisitionValue: 28000,
-      qrCodePayload: 'MANUTPRO:ASSET:UTI-CMP-01-ELM',
+      qrCodePayload: 'disponzo://asset/CALCBRASIL/UTI-CMP-01-ELM',
       createdAt: daysOffsetISO(-250),
       deletedAt: null,
     },
@@ -1459,7 +1488,7 @@ export function buildSeedDatabase(): DatabaseState {
 
   const machines: Asset[] = rawMachines.map((m) => ({
     ...m,
-    qrCodePayload: `MANUTPRO:ASSET:${m.tag}:${m.id}`,
+    qrCodePayload: `disponzo://asset/CALCBRASIL/${m.tag}`,
     createdAt: daysOffsetISO(-300),
     deletedAt: null,
   }));
@@ -2935,7 +2964,7 @@ export function buildSeedDatabase(): DatabaseState {
       operatingHours: 5120,
       acquisitionValue: 92000,
       technicalSpecs: { potencia_hp: 30, pressao_bar: 8, vazao_pcm: 112, tensao_v: '380V' },
-      qrCodePayload: 'MANUTPRO:ASSET:CS-CMP-01',
+      qrCodePayload: 'disponzo://asset/COUROSUL/CS-CMP-01',
       createdAt: daysOffsetISO(-20),
       deletedAt: null,
     },
@@ -2960,7 +2989,7 @@ export function buildSeedDatabase(): DatabaseState {
       operatingHours: 4300,
       acquisitionValue: 74000,
       technicalSpecs: { capacidade_ton: 30, pressao_hidraulica: 160, potencia_kw: 11, tensao_v: '380V' },
-      qrCodePayload: 'MANUTPRO:ASSET:CS-PRN-01',
+      qrCodePayload: 'disponzo://asset/COUROSUL/CS-PRN-01',
       createdAt: daysOffsetISO(-20),
       deletedAt: null,
     },
@@ -3112,7 +3141,7 @@ export function buildSeedDatabase(): DatabaseState {
       operatingHours: 11400,
       acquisitionValue: 185000,
       technicalSpecs: { capacidade_ton: 80, pressao_hidraulica: 140, potencia_kw: 22, tensao_v: '380V' },
-      qrCodePayload: 'MANUTPRO:ASSET:MN-PRN-01',
+      qrCodePayload: 'disponzo://asset/METALNOVA/MN-PRN-01',
       createdAt: daysOffsetISO(-120),
       deletedAt: null,
     },
@@ -3137,7 +3166,7 @@ export function buildSeedDatabase(): DatabaseState {
       operatingHours: 6820,
       acquisitionValue: 28000,
       technicalSpecs: { potencia_hp: 20, pressao_bar: 12, vazao_pcm: 80, tensao_v: '220V' },
-      qrCodePayload: 'MANUTPRO:ASSET:MN-CMP-01',
+      qrCodePayload: 'disponzo://asset/METALNOVA/MN-CMP-01',
       createdAt: daysOffsetISO(-120),
       deletedAt: null,
     },
@@ -3520,6 +3549,20 @@ export function buildSeedDatabase(): DatabaseState {
     preventiveMergeHistory: [] as PreventiveMergeHistoryItem[],
     dismissedMergePairs: [] as DismissedMergePair[],
     learningSuggestions: [],
+    companyUnits: [
+      { id: 1, companyId: 1, code: 'MATRIZ', name: 'Matriz — Franca', city: 'Franca', active: true, deletedAt: null },
+      { id: 2, companyId: 1, code: 'FILIAL', name: 'Filial — Produção', city: 'Franca', active: true, deletedAt: null },
+      { id: 3, companyId: 2, code: 'MATRIZ', name: 'Matriz — Novo Hamburgo', city: 'Novo Hamburgo', active: true, deletedAt: null },
+      { id: 4, companyId: 3, code: 'MATRIZ', name: 'Matriz — Joinville', city: 'Joinville', active: true, deletedAt: null },
+    ],
+    instruments: [
+      { id: 1, companyId: 1, code: 'INST-001', name: 'Torquímetro digital', calibrationDueAt: dateOnlyOffset(45), lastCalibrationAt: dateOnlyOffset(-320), active: true, deletedAt: null },
+      { id: 2, companyId: 1, code: 'INST-002', name: 'Multímetro CAT III', calibrationDueAt: dateOnlyOffset(-5), lastCalibrationAt: dateOnlyOffset(-370), active: true, deletedAt: null },
+    ],
+    serviceContracts: [
+      { id: 1, companyId: 1, supplierId: null, supplierName: 'Assistência Técnica Exemplo', title: 'Manutenção externa de compressores', slaHours: 24, startsAt: dateOnlyOffset(-90), endsAt: dateOnlyOffset(275), active: true, deletedAt: null },
+    ],
+    externalCalls: [],
     suppliers,
     purchaseRequests,
     failureAnalyses,
@@ -3558,6 +3601,19 @@ function normalizeDbState(db: DatabaseState): DatabaseState {
   if (!Array.isArray(db.preventiveMergeHistory)) db.preventiveMergeHistory = [];
   if (!Array.isArray(db.dismissedMergePairs)) db.dismissedMergePairs = [];
   if (!Array.isArray(db.learningSuggestions)) db.learningSuggestions = [];
+  if (!Array.isArray(db.companyUnits)) db.companyUnits = [];
+  if (!Array.isArray(db.instruments)) db.instruments = [];
+  if (!Array.isArray(db.serviceContracts)) db.serviceContracts = [];
+  if (!Array.isArray(db.externalCalls)) db.externalCalls = [];
+  for (const c of db.companies) {
+    if (!c.accessCode) c.accessCode = c.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16) || `EMPRESA${c.id}`;
+    if (!c.operatorBlocks) c.operatorBlocks = {};
+  }
+  for (const u of db.users) {
+    if (!u.username) u.username = u.email.split('@')[0];
+    if (!u.featurePermissions) u.featurePermissions = {};
+    if (!Array.isArray(u.unitIds)) u.unitIds = [];
+  }
 
   for (const c of db.companies) {
     const plan = db.subscriptionPlans.find((p) => p.id === c.planId);
@@ -3636,9 +3692,9 @@ export function buildMinimalDatabase(): DatabaseState {
       profileId: 8,
       isSuperAdmin: true,
       name: 'Dono do Sistema',
-      email: 'dono@manutpro.com.br',
+      email: 'dono@disponzo.com.br',
       passwordHash: '',
-      department: 'Diretoria ManutPro SaaS',
+      department: 'Diretoria Disponzo SaaS',
       active: true,
       notificationPreferences: defaultNotificationPreferences(),
       createdAt: new Date().toISOString(),
@@ -3653,7 +3709,8 @@ export function buildMinimalDatabase(): DatabaseState {
     preventiveMergeHistory: empty(), dismissedMergePairs: empty(), suppliers: empty(),
     purchaseRequests: empty(), failureAnalyses: empty(), tpmTags: empty(),
     tpmAutonomousRoutines: empty(), tpmOpls: empty(), notifications: empty(), auditLogs: empty(),
-    learningSuggestions: empty(),
+    learningSuggestions: empty(), companyUnits: empty(), instruments: empty(),
+    serviceContracts: empty(), externalCalls: empty(),
     adminClaimed: false,
   };
 }
@@ -3673,7 +3730,7 @@ export async function initDb(options: InitDbOptions = {}): Promise<DatabaseState
   const databaseUrl = options.databaseUrl ?? process.env.DATABASE_URL?.trim();
   if (!options.pool && !databaseUrl) {
     throw new Error(
-      'DATABASE_URL não configurada. Configure a URL do PostgreSQL (ex.: Supabase) antes de iniciar o ManutPro; o arquivo JSON local não é mais usado.',
+      'DATABASE_URL não configurada. Configure a URL do PostgreSQL (ex.: Supabase) antes de iniciar o Disponzo; o arquivo JSON local não é mais usado.',
     );
   }
   pool = options.pool ?? createPool(databaseUrl!);

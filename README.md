@@ -1,4 +1,4 @@
-# ManutPro ERP — Plataforma SaaS de Manutenção Industrial (CMMS/EAM)
+# Disponzo — Plataforma SaaS de Manutenção Industrial (CMMS/EAM)
 
 Sistema web completo de gestão de manutenção industrial voltado para fábricas brasileiras, organizado em **dois ambientes totalmente separados**:
 
@@ -13,13 +13,13 @@ Sistema web completo de gestão de manutenção industrial voltado para fábrica
 
 Quem acessa sem estar logado vê a **página inicial comercial** (`src/frontend/components/LandingPage.tsx`): apresentação do produto para fábricas, funcionalidades, como funciona, planos (sem preços fixos — proposta sob consulta), perguntas frequentes e formulário **Solicitar demonstração**. A página pública não menciona a operação interna da plataforma nem empresas de demonstração.
 
-- O botão **Entrar** leva à tela de login limpa (marca, e-mail, senha), com link para voltar à página inicial. Primeiro acesso, ativação por convite e tela de conta bloqueada continuam funcionando; contas de acesso rápido só aparecem com `DEMO_MODE=true`.
+- O botão **Entrar** leva ao login em duas camadas: primeiro o **código da empresa** (ex.: `CALCBRASIL` na demonstração), depois usuário/e-mail e senha — ou **PIN rápido** para tablet compartilhado (demo: usuário `joao.ferreira`, PIN `4826`, só com `DEMO_MODE=true`). O dono entra pelo link discreto **Sou o dono do programa**, sem código. O código só identifica a empresa; quem autentica é o login do funcionário vinculado a ela. Primeiro acesso, ativação por convite e tela de conta bloqueada continuam funcionando; contas de acesso rápido só aparecem com `DEMO_MODE=true`.
 - O formulário de demonstração monta um e-mail para o endereço configurado em `VITE_CONTACT_EMAIL` (variável de build do Vite — defina antes de `npm run build`). Sem essa configuração, ele avisa que o canal ainda não foi configurado, sem exibir contato fictício.
 - Usuário já autenticado não passa pela página comercial: dono cai no Painel do Dono e cliente cai no ERP da própria empresa, como antes.
 
 ## Ambiente 1 — Painel do Dono do Programa
 
-Ao entrar com a conta do dono (`dono@manutpro.com.br`), o usuário cai diretamente no **Painel do Dono**:
+Ao entrar com a conta do dono (`dono@disponzo.com.br`), o usuário cai diretamente no **Painel do Dono**:
 
 - **Dashboard do Negócio**: total de empresas clientes, ativas, em teste, suspensas e inadimplentes, receita mensal recorrente (MRR), valor a receber no mês, valor vencido em aberto, novos clientes no mês e gráfico de receita dos últimos 12 meses.
 - **Empresas Clientes**: cadastro completo, edição, ativação, suspensão, cancelamento, exclusão lógica e botão **Entrar na empresa** (abre o ERP daquele cliente com faixa fixa no topo e botão **Voltar ao Painel do Dono**).
@@ -47,9 +47,27 @@ Ao entrar com qualquer usuário de uma empresa cliente (ou quando o dono clica e
 
 ---
 
+## Recursos portados da prévia aprovada
+
+- **Agenda** mês/semana/dia clicável, detalhe da OS em 3 blocos (o que será feito, parecer do mecânico, equipamento).
+- **Execução só do mecânico**: iniciar/pausar/retomar/finalizar com cronômetro real (pausas descontadas), checklist completo travando a finalização, parecer + assinatura de recebimento para concluir, foto do defeito/serviço pronto, peças usadas com baixa de estoque, trava de segurança LOTO/EPI/área em serviço crítico e bloqueio por instrumento com calibração vencida. Regras aplicadas no servidor, não só na tela.
+- **Permissões individuais por pessoa**: base por perfil ajustável usuário a usuário pela conta principal (sem afetar o setor), com selo de ajuste individual e volta ao padrão só daquela pessoa. Iniciar/finalizar, checklist e parecer só podem ser liberados para mecânico.
+- **Dono superadministrador auditado** dentro de qualquer empresa + **recuperação de acesso** (senha temporária de exibição única com troca obrigatória, reativar conta principal, desbloquear empresa, restaurar permissões) para quando o cliente perde o acesso.
+- **Tela simples do operador** × tela completa da administração, com blocos extras configuráveis pelo administrador; ajuda recolhida em ícones **?** e central de Ajuda com busca.
+- **Reagendamento** com motivo obrigatório e histórico; o autor de qualquer alteração é sempre o usuário logado, nunca selecionável.
+- Preventiva por horímetro, código de falha, 5 porquês, parada de máquina, custo por equipamento, aderência à programação, múltiplas unidades, garantias, contratos de terceiros com SLA, importação CSV com prévia, sensores **simulados** rotulados como simulação, relatório imprimível, painel de TV, auditoria geral, exportações CSV e tela de integrações futuras (sem fingir conexão real).
+
+## Importar no Google AI Studio
+
+1. No AI Studio, modo **Build**, abra o menu **+** e escolha **Import from GitHub**.
+2. Autorize o acesso e selecione o repositório **Testando-sistema**.
+3. Depois de alterar por lá, envie de volta ao GitHub pelo painel de sincronização; não edite nos dois lugares ao mesmo tempo.
+
+Limitação honesta: o sistema real exige PostgreSQL (`DATABASE_URL`) e `SESSION_SECRET`; ele pode não rodar direto dentro do AI Studio como um protótipo sem banco. Para testar o produto de verdade, publique numa hospedagem com banco (ex.: Vercel + Supabase) e configure as variáveis abaixo. Offline de verdade, integração real com ERP/sensores, SSO, cobrança automática, RLS/backup testado e LGPD/contrato são etapas de publicação, ainda não incluídas.
+
 ## Como Cadastrar uma Nova Empresa Cliente
 
-1. Acesse o sistema com o login do dono (`dono@manutpro.com.br`).
+1. Acesse o sistema com o login do dono (`dono@disponzo.com.br`).
 2. No menu lateral do Painel do Dono, clique em **Empresas Clientes** > **Nova Empresa Cliente**.
 3. Preencha razão social, nome fantasia, CNPJ, localização, responsável, contato, **plano**, **valor mensal**, **dia de vencimento** e **período de teste gratuito (em dias)**.
 4. Informe o nome e o e-mail do **primeiro Administrador** da empresa (opcionalmente uma senha inicial).
@@ -63,7 +81,7 @@ Ao entrar com qualquer usuário de uma empresa cliente (ou quando o dono clica e
 
 Com `DEMO_MODE=false` (produção), nenhuma conta de demonstração é listada nem consegue entrar, e o primeiro acesso cria somente a conta do dono. Com `DEMO_MODE=true`, no primeiro acesso você define a senha inicial do dono (mínimo de 8 caracteres, com letras e números) e pode, opcionalmente, aplicar a mesma senha aos usuários fictícios:
 
-- **Dono do Programa (Ambiente 1)**: `dono@manutpro.com.br`
+- **Dono do Programa (Ambiente 1)**: `dono@disponzo.com.br`
 - **Calçados Brasil** (`ativa`, 12 faturas pagas): `admin@calcadosbrasil.com.br`
 - **CouroSul Componentes** (`em_teste`, vencendo em 4 dias): `admin@courosul.com.br`
 - **MetalNova Estamparia** (`inadimplente`, fatura de R$ 390,00 vencida há 12 dias): `admin@metalnova.com.br`
@@ -74,7 +92,7 @@ Com `DEMO_MODE=false` (produção), nenhuma conta de demonstração é listada n
 
 Os dados **não** ficam mais em arquivo JSON local. O sistema exige PostgreSQL via `DATABASE_URL` (Supabase, Neon ou PostgreSQL próprio) e para com erro claro se a variável não estiver configurada.
 
-- Migração: `database/migrations/001_postgres_relational.sql` (também em `database/schema.sql`). Cada coleção do domínio é uma tabela relacional; tabelas de cliente têm `company_id NOT NULL` com chave estrangeira para `companies(id)` e índice por empresa. Campos extensos do domínio ficam em `data JSONB`, com `id`, `company_id` e `deleted_at` como colunas reais e checks de consistência.
+- Migrações: `database/migrations/001_postgres_relational.sql`, `002_learning_suggestions.sql` e `003_disponzo_preview.sql` (unidades, instrumentos, contratos SLA e chamados externos). Cada coleção do domínio é uma tabela relacional; tabelas de cliente têm `company_id NOT NULL` com chave estrangeira para `companies(id)` e índice por empresa. Campos extensos do domínio ficam em `data JSONB`, com `id`, `company_id` e `deleted_at` como colunas reais e checks de consistência.
 - Limitação conhecida desta etapa: as rotas ainda operam sobre o estado carregado em memória e cada mutação HTTP é gravada numa transação PostgreSQL antes da resposta. Isso garante durabilidade e isolamento por `company_id`, mas ainda não é o desenho final de consultas SQL por rota nem substitui RLS no Supabase. Antes de escalar para muitos clientes simultâneos, migrar as consultas críticas para SQL e ativar RLS como segunda trava.
 - Rodar migrações manualmente: `npm run db:migrate`
 - Seed de demonstração (manual, proibido em produção e substitui o estado atual): `DEMO_MODE=true npm run db:seed:demo`

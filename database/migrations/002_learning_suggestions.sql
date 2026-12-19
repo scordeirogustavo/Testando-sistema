@@ -1,4 +1,4 @@
--- ManutPro ERP migration 002: sistemas de aprendizado (desativados por padrão)
+-- Disponzo migration 002: sistemas de aprendizado (desativados por padrão)
 -- A flag fica em companies.data.learningEnabled (ausente/false = desativado).
 -- Esta tabela guarda sugestões e decisões humanas, isoladas por empresa.
 CREATE TABLE IF NOT EXISTS learning_suggestions (

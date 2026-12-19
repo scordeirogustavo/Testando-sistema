@@ -8,7 +8,15 @@ export type ProfileSlug =
   | 'operador'
   | 'almoxarife';
 
+export type FeatureKey =
+  | 'agenda' | 'planejadas' | 'criar_planejadas' | 'criar_os' | 'atribuir_responsavel'
+  | 'reagendar' | 'executar_servico' | 'checklist' | 'parecer_tecnico' | 'estoque'
+  | 'baixar_pecas' | 'compras' | 'aprovar_compras' | 'indicadores' | 'equipamentos'
+  | 'gerenciar_usuarios' | 'relatorios' | 'painel_tv' | 'auditoria' | 'importar_exportar';
+
 export type ModuleKey =
+  | 'agenda'
+  | 'ajuda'
   | 'dashboard'
   | 'ativos'
   | 'solicitacoes'
@@ -117,6 +125,10 @@ export interface Company {
    * Só o Dono do Sistema ativa, por empresa, no Painel do Dono.
    */
   learningEnabled?: boolean;
+  accessCode?: string;
+  operatorBlocks?: Record<string, boolean>;
+  operatorNotice?: string;
+  operatorWeeklyGoal?: number;
   active: boolean;
   createdAt: string;
   deletedAt?: string | null;
@@ -161,6 +173,14 @@ export interface User {
   department: string;
   active: boolean;
   notificationPreferences?: UserNotificationPreferences;
+  username?: string;
+  pinHash?: string;
+  pinFailedAttempts?: number;
+  pinLockedUntil?: string | null;
+  featurePermissions?: Partial<Record<FeatureKey, boolean>>;
+  unitIds?: number[];
+  mustChangePassword?: boolean;
+  temporaryPasswordExpiresAt?: string | null;
   createdAt: string;
   deletedAt: string | null;
 }
@@ -286,6 +306,10 @@ export interface Asset {
   acquisitionValue: number;
   technicalSpecs?: Record<string, string | number>;
   qrCodePayload: string;
+  unitId?: number | null;
+  hourMeter?: number;
+  warrantyUntil?: string | null;
+  sensorSimulation?: { vibrationMmS: number; temperatureC: number; updatedAt: string; simulated: true };
   createdAt: string;
   deletedAt: string | null;
 }
@@ -385,6 +409,7 @@ export type WorkOrderStatus =
   | 'programada'
   | 'em_execucao'
   | 'pausada'
+  | 'aguardando_parecer'
   | 'aguardando_peca'
   | 'aguardando_terceiro'
   | 'concluida'
@@ -443,6 +468,25 @@ export interface WorkOrder {
   totalCost: number;
   openedAt: string;
   completedAt: string | null;
+  scheduledAt?: string;
+  executionStartedAt?: string | null;
+  executionFinishedAt?: string | null;
+  executedByUserId?: number | null;
+  executedByName?: string;
+  executionPauses?: Array<{ pausedAt: string; resumedAt: string | null; reason: string; byUserId: number; byName: string }>;
+  technicalReport?: string;
+  reportByUserId?: number | null;
+  reportByName?: string;
+  failureCode?: string;
+  fiveWhys?: string[];
+  downtimeStartedAt?: string | null;
+  downtimeEndedAt?: string | null;
+  downtimeImpact?: string;
+  photos?: Array<{ id: string; kind: 'defeito' | 'servico_pronto' | 'evidencia'; dataUrl: string; byUserId: number; byName: string; createdAt: string }>;
+  signature?: { receiverName: string; dataUrl: string; signedAt: string; recordedByUserId: number; recordedByName: string } | null;
+  safetyPermit?: { critical: boolean; loto: boolean; epi: boolean; areaIsolated: boolean; confirmedByUserId?: number; confirmedByName?: string; confirmedAt?: string };
+  instrumentId?: number | null;
+  rescheduleHistory?: Array<{ changedAt: string; changedByUserId: number; changedByName: string; changedByProfile: string; previousDate: string; newDate: string; reason: string; previousResponsibleId: number | null; newResponsibleId: number | null; viaOwnerAccess?: boolean }>;
   deletedAt: string | null;
 }
 
@@ -461,6 +505,7 @@ export interface Part {
   reorderPoint: number;
   abcClass: 'A' | 'B' | 'C';
   lastMovementAt: string | null;
+  warrantyUntil?: string | null;
   deletedAt: string | null;
 }
 
@@ -508,6 +553,9 @@ export interface PreventivePlan {
   tasks: string[];
   plannedParts?: PlannedPartItem[];
   active: boolean;
+  hourMeterInterval?: number | null;
+  lastHourMeter?: number | null;
+  nextHourMeter?: number | null;
   deletedAt: string | null;
 }
 
@@ -744,6 +792,11 @@ export interface LearningSuggestion {
   deletedAt?: string | null;
 }
 
+export interface CompanyUnit { id:number; companyId:number; code:string; name:string; city?:string; active:boolean; deletedAt:string|null }
+export interface Instrument { id:number; companyId:number; code:string; name:string; calibrationDueAt:string; lastCalibrationAt?:string|null; active:boolean; deletedAt:string|null }
+export interface ServiceContract { id:number; companyId:number; supplierId:number|null; supplierName:string; title:string; slaHours:number; startsAt:string; endsAt:string; active:boolean; deletedAt:string|null }
+export interface ExternalCall { id:number; companyId:number; contractId:number; code:string; title:string; status:'aberto'|'em_atendimento'|'concluido'|'cancelado'; openedAt:string; dueAt:string; completedAt?:string|null; createdByUserId:number; createdByName:string; deletedAt:string|null }
+
 export interface DatabaseState {
   platformSettings: PlatformSettings;
   subscriptionPlans: SubscriptionPlan[];
@@ -783,5 +836,9 @@ export interface DatabaseState {
   notifications: NotificationItem[];
   auditLogs: AuditLog[];
   learningSuggestions: LearningSuggestion[];
+  companyUnits: CompanyUnit[];
+  instruments: Instrument[];
+  serviceContracts: ServiceContract[];
+  externalCalls: ExternalCall[];
   adminClaimed: boolean;
 }

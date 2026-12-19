@@ -268,6 +268,29 @@ export function OwnerConsole({
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
+  async function handleRecovery(company: CompanySettings, action: string) {
+    const labels: Record<string, string> = {
+      'temporary-password': 'gerar senha temporária para a conta principal',
+      'reactivate-main': 'reativar a conta principal',
+      'unlock-company': 'desbloquear a empresa',
+      'restore-permissions': 'restaurar as permissões padrão da conta principal',
+    };
+    if (!window.confirm(`Recuperação de acesso — ${company.name}: ${labels[action]}? A ação fica registrada na auditoria.`)) return;
+    try {
+      const res = await apiRequest<{ message?: string; temporaryPassword?: string }>(
+        `/owner/companies/${company.id}/recovery`,
+        { method: 'POST', body: JSON.stringify({ action }) },
+      );
+      if (res.temporaryPassword) {
+        window.prompt('Senha temporária (mostrada uma única vez). Repasse ao cliente; a troca é obrigatória no primeiro login:', res.temporaryPassword);
+      }
+      showToast(res.message || 'Recuperação de acesso concluída e auditada.', 'ok');
+      loadCompanies().catch(() => undefined);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro na recuperação de acesso.', 'err');
+    }
+  }
+
   async function handleEnterCompany(company: CompanySettings) {
     try {
       const res = await apiRequest<{ company: CompanySettings }>(
@@ -626,7 +649,7 @@ export function OwnerConsole({
             </span>
             <div className="min-w-0">
               <p className="font-display text-sm font-bold tracking-tight text-white truncate">
-                ManutPro SaaS
+                Disponzo SaaS
               </p>
               <p className="text-[11px] font-medium text-indigo-300 truncate">Painel do Dono</p>
             </div>
@@ -703,7 +726,7 @@ export function OwnerConsole({
       <div className="flex-1 flex flex-col min-w-0">
         {/*
           Barra superior fixa e compacta.
-          Celular/tablet: hambúrguer + logo ManutPro + sino + avatar.
+          Celular/tablet: hambúrguer + logo Disponzo + sino + avatar.
           Computador: título da seção (como antes).
         */}
         <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur sm:px-4 lg:h-16 lg:px-6 lg:py-0">
@@ -724,7 +747,7 @@ export function OwnerConsole({
               </span>
               <span className="min-w-0 leading-tight">
                 <span className="block font-display text-base font-bold tracking-tight text-slate-900">
-                  ManutPro
+                  Disponzo
                 </span>
                 <span className="block text-[10px] font-medium text-indigo-600">
                   Painel do Dono
@@ -1140,6 +1163,16 @@ export function OwnerConsole({
                                   <ExternalLink className="h-3 w-3" />
                                   Entrar na empresa
                                 </button>
+                                <details className="text-left">
+                                  <summary className="cursor-pointer text-[11px] font-semibold text-indigo-700 hover:underline">Recuperação de acesso</summary>
+                                  <div className="mt-1 flex flex-col items-end gap-1">
+                                    <button type="button" onClick={() => handleRecovery(c, 'temporary-password')} className="text-[11px] text-slate-700 hover:underline">Senha temporária da conta principal</button>
+                                    <button type="button" onClick={() => handleRecovery(c, 'reactivate-main')} className="text-[11px] text-slate-700 hover:underline">Reativar conta principal</button>
+                                    <button type="button" onClick={() => handleRecovery(c, 'unlock-company')} className="text-[11px] text-slate-700 hover:underline">Desbloquear empresa</button>
+                                    <button type="button" onClick={() => handleRecovery(c, 'restore-permissions')} className="text-[11px] text-slate-700 hover:underline">Restaurar permissões padrão</button>
+                                  </div>
+                                </details>
+                                {c.accessCode && <p className="font-mono text-[10px] text-slate-500">Código: {c.accessCode}</p>}
                                 <div className="inline-flex items-center gap-1">
                                   <button
                                     type="button"

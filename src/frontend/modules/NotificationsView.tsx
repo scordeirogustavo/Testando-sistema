@@ -508,7 +508,7 @@ export function NotificationsView({
                 Preferências Individuais de Notificação
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Escolha quais tipos de aviso automático deseja receber no painel dentro do ManutPro ERP.
+                Escolha quais tipos de aviso automático deseja receber no painel dentro do Disponzo.
               </p>
             </div>
             <button

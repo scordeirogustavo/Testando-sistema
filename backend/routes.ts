@@ -54,6 +54,16 @@ import {
   sanitizeHttpUrl,
 } from './planning.ts';
 import {
+  FEATURE_CATALOG,
+  FAILURE_CODES,
+  OPERATOR_BLOCKS,
+  baseFeaturesForProfile,
+  effectiveFeatures,
+  executionHours,
+  hasFeature,
+  normalizeCompanyCode,
+} from './features.ts';
+import {
   analyzePreventiveIntervals,
   applyApprovedInterval,
   buildPendingSuggestions,
@@ -66,6 +76,7 @@ import type {
   Company,
   CompanyStatus,
   DatabaseState,
+  FeatureKey,
   EquipmentType,
   FailureAnalysis,
   InvoiceStatus,
@@ -83,6 +94,7 @@ import type {
   ServiceRequest,
   SubscriptionPlan,
   SubscriptionPlanSlug,
+  User,
   UserNotificationPreferences,
   WorkOrder,
   WorkOrderStatus,
@@ -97,6 +109,17 @@ function loginLockedFor(email: string): number {
   const remaining = entry.lockedUntil - Date.now();
   if (remaining <= 0 && entry.lockedUntil > 0) { loginFailures.delete(email); return 0; }
   return remaining;
+}
+const companyCodeAttempts = new Map<string, { count: number; windowStart: number }>();
+function companyCodeRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const entry = companyCodeAttempts.get(ip);
+  if (!entry || now - entry.windowStart > 60000) {
+    companyCodeAttempts.set(ip, { count: 1, windowStart: now });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > 30;
 }
 function recordLoginFailure(email: string): void {
   const entry = loginFailures.get(email) ?? { count: 0, lockedUntil: 0 };
@@ -215,7 +238,9 @@ function recalculateOrder(db: DatabaseState, wo: WorkOrder) {
   wo.partsCost = summary.partsCost;
   wo.thirdPartyCost = summary.thirdPartyCost;
   wo.totalCost = summary.totalCost;
-  wo.actualHours = summary.actualHours;
+  // Apontamento manual nao substitui o cronometro: com execucao registrada,
+  // actualHours e o tempo liquido (descontadas as pausas).
+  wo.actualHours = wo.executionStartedAt ? executionHours(wo) : summary.actualHours;
 }
 
 function syncAbcClasses(db: DatabaseState) {
@@ -224,6 +249,160 @@ function syncAbcClasses(db: DatabaseState) {
     const p = db.parts.find((part) => part.id === item.partId);
     if (p) p.abcClass = item.abcClass;
   }
+}
+
+
+// ===========================================================================
+// Disponzo — helpers de enforcement (features individuais, tenant, autor)
+// Autor de qualquer alteracao e SEMPRE o usuario logado; campos de autor
+// vindos do cliente (author/changedBy/byName...) sao ignorados nas rotas.
+// ===========================================================================
+function profileOf(db: DatabaseState, user: User) {
+  return db.profiles.find((p) => p.id === user.profileId);
+}
+function featuresOf(db: DatabaseState, user: User) {
+  const profile = profileOf(db, user);
+  return profile ? effectiveFeatures(user, profile) : ({} as Record<FeatureKey, boolean>);
+}
+function userHasFeature(db: DatabaseState, user: User, key: FeatureKey): boolean {
+  const profile = profileOf(db, user);
+  return profile ? hasFeature(user, profile, key) : false;
+}
+function isOwnerReq(req: AuthedRequest): boolean {
+  return Boolean(req.auth?.user.isSuperAdmin || req.auth?.profile.slug === 'super_admin');
+}
+/** Middleware de feature individual. Dono passa (features efetivas = tudo). */
+function requireFeature(key: FeatureKey) {
+  return (req: AuthedRequest, res: express.Response, next: express.NextFunction): void => {
+    if (!req.auth) { res.status(401).json({ error: 'Sessão expirada ou não autenticada.' }); return; }
+    if (!userHasFeature(getDb(), req.auth.user, key)) {
+      res.status(403).json({ error: 'Permissão negada: seu acesso individual não inclui esta função.', feature: key });
+      return;
+    }
+    next();
+  };
+}
+/** Empresa do tenant; dono so entra via x-company-id (enter-company). */
+function tenantCompany(db: DatabaseState, req: AuthedRequest): Company | undefined {
+  const companyId = getTenantId(req);
+  if (companyId <= 0) return undefined;
+  return db.companies.find((c) => c.id === companyId && !c.deletedAt);
+}
+function requireTenant(req: AuthedRequest, res: express.Response): Company | null {
+  const company = tenantCompany(getDb(), req);
+  if (!company) {
+    res.status(400).json({
+      error: isOwnerReq(req)
+        ? 'Entre em uma empresa cliente para acessar este recurso.'
+        : 'Empresa não encontrada.',
+    });
+    return null;
+  }
+  return company;
+}
+function auditAs(req: AuthedRequest, entity: string, recordId: number,
+  action: 'create' | 'update' | 'delete' | 'status' | 'auth' | 'impersonation',
+  summary: string, before: unknown = null, after: unknown = null): void {
+  const tenantId = getTenantId(req);
+  appendAudit(req.auth!.user, entity, recordId, action,
+    isOwnerReq(req) && tenantId > 0 ? `${summary} (via acesso do dono do sistema)` : summary,
+    before, after, tenantId > 0 ? tenantId : (req.auth!.user.companyId ?? 0),
+    isOwnerReq(req) && tenantId > 0);
+}
+/** Notificacao SOMENTE interna (sem e-mail). */
+function notifyInternal(db: DatabaseState, input: {
+  companyId: number; type: NotificationType; severity?: 'info' | 'warning' | 'critical';
+  title: string; message: string; moduleLink?: string; targetEntityId?: number | null;
+  assetId?: number | null; targetUserIds?: number[]; targetRoles?: ProfileSlug[];
+}): void {
+  const asset = input.assetId ? db.assets.find((a) => a.id === input.assetId) : undefined;
+  db.notifications.unshift({
+    id: nextId(db.notifications),
+    companyId: input.companyId,
+    type: input.type,
+    severity: input.severity ?? 'info',
+    title: input.title,
+    message: input.message,
+    moduleLink: input.moduleLink ?? 'ordens_servico',
+    targetEntityId: input.targetEntityId ?? null,
+    assetId: input.assetId ?? null,
+    assetTag: asset?.tag ?? null,
+    assetName: asset?.name ?? null,
+    targetUserIds: input.targetUserIds ?? [],
+    targetRoles: input.targetRoles ?? [],
+    readByUserIds: [],
+    createdAt: new Date().toISOString(),
+  });
+}
+function technicianOfUser(db: DatabaseState, user: User, companyId: number) {
+  return db.technicians.find((t) => !t.deletedAt && t.companyId === companyId && t.userId === user.id);
+}
+function responsibleNameOf(db: DatabaseState, wo: WorkOrder): string {
+  if (wo.executedByName && wo.status !== 'programada' && wo.status !== 'aberta') return wo.executedByName;
+  const tech = db.technicians.find((t) => t.id === wo.responsibleId && t.companyId === wo.companyId);
+  if (tech) return tech.name;
+  const user = db.users.find((u) => u.id === wo.responsibleId && u.companyId === wo.companyId);
+  return user?.name || 'Não atribuído';
+}
+function isResponsibleFor(db: DatabaseState, user: User, wo: WorkOrder): boolean {
+  if (wo.responsibleId == null) return false;
+  if (wo.responsibleId === user.id) return true;
+  const tech = technicianOfUser(db, user, wo.companyId ?? 0);
+  return Boolean(tech && tech.id === wo.responsibleId);
+}
+/**
+ * Quem pode executar/checklist/parecer: mecanico (perfil tecnico + feature)
+ * que assumiu a OS, ou o dono como excecao auditada. Ninguem mais.
+ */
+function canActOnExecution(db: DatabaseState, req: AuthedRequest, wo: WorkOrder, feature: FeatureKey): boolean {
+  if (isOwnerReq(req)) return true;
+  const { user, profile } = req.auth!;
+  if (profile.slug !== 'tecnico' || !userHasFeature(db, user, feature)) return false;
+  if (wo.executedByUserId != null) return wo.executedByUserId === user.id;
+  return isResponsibleFor(db, user, wo);
+}
+function enrichWorkOrder(db: DatabaseState, wo: WorkOrder) {
+  const asset = db.assets.find((a) => a.id === wo.assetId && a.companyId === wo.companyId);
+  const checklist = db.workOrderChecklistItems
+    .filter((c) => c.workOrderId === wo.id && (c.companyId === undefined || c.companyId === wo.companyId))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const laborLogs = db.workOrderLaborLogs
+    .filter((l) => l.workOrderId === wo.id)
+    .map((l) => ({ ...l, technicianName: db.technicians.find((t) => t.id === l.technicianId)?.name || '—' }));
+  const partMoves = db.stockMovements
+    .filter((m) => m.workOrderId === wo.id)
+    .map((m) => {
+      const part = db.parts.find((pp) => pp.id === m.partId && pp.companyId === wo.companyId);
+      return { ...m, partCode: part?.code || '—', partDescription: part?.description || '—', partUnit: part?.unit || 'UN' };
+    });
+  return {
+    ...wo,
+    asset: asset ?? null,
+    assetTag: asset?.tag || '—',
+    assetName: asset?.name || '—',
+    assetLocation: asset?.location || '—',
+    responsibleName: responsibleNameOf(db, wo),
+    checklist,
+    laborLogs,
+    partMoves,
+    executionHours: executionHours(wo),
+    rescheduleHistory: wo.rescheduleHistory ?? [],
+    photos: wo.photos ?? [],
+  };
+}
+const MAX_IMAGE_DATA_URL = 1_500_000; // ~1,1 MB de imagem em base64
+function validImageDataUrl(value: unknown): value is string {
+  return typeof value === 'string'
+    && /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value)
+    && value.length <= MAX_IMAGE_DATA_URL;
+}
+function csvCell(value: unknown): string {
+  let text = value == null ? '' : String(value);
+  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+function toCsv(headers: string[], rows: unknown[][]): string {
+  return [headers.join(';'), ...rows.map((r) => r.map(csvCell).join(';'))].join('\n') + '\n';
 }
 
 export function createApiRouter(): express.Router {
@@ -390,44 +569,116 @@ export function createApiRouter(): express.Router {
     });
   });
 
+  // Codigo da empresa: confirma a empresa sem vazar lista de empresas/usuarios.
+  router.post('/auth/company-code', (req, res) => {
+    if (companyCodeRateLimited(req.ip || 'unknown')) {
+      res.status(429).json({ ok: false, error: 'Muitas tentativas. Aguarde um minuto.' });
+      return;
+    }
+    const db = getDb();
+    const code = normalizeCompanyCode(String((req.body as { code?: string })?.code || ''));
+    const company = code
+      ? db.companies.find((c) => !c.deletedAt && normalizeCompanyCode(c.accessCode || '') === code)
+      : undefined;
+    if (!company) {
+      res.status(404).json({ ok: false, error: 'Código de empresa não encontrado.' });
+      return;
+    }
+    res.json({ ok: true, companyName: company.name });
+  });
+
   router.post('/auth/login', (req, res) => {
     const db = getDb();
     const billingSync = syncInvoicesAndOverdueStatus(db, nowInSaoPaulo());
     if (billingSync.updatedInvoices > 0 || billingSync.statusChanges > 0 || billingSync.newNotifications > 0) {
       saveDb();
     }
-    const { email, password } = req.body as { email?: string; password?: string };
-
-    if (!email?.trim() || !password) {
-      res.status(400).json({ error: 'Informe e-mail e senha para entrar.' });
+    const body = req.body as {
+      companyCode?: string; identifier?: string; email?: string;
+      password?: string; pin?: string | number;
+    };
+    const identifier = String(body.identifier || body.email || '').trim().toLowerCase();
+    const companyCode = body.companyCode ? normalizeCompanyCode(String(body.companyCode)) : '';
+    const hasPin = body.pin !== undefined && body.pin !== null && String(body.pin) !== '';
+    if (!identifier || (!hasPin && !body.password)) {
+      res.status(400).json({ error: 'Informe usuário/e-mail e senha (ou PIN) para entrar.' });
       return;
     }
-
-    const normalizedEmail = email.trim().toLowerCase();
-    const lockedMs = loginLockedFor(normalizedEmail);
-    if (lockedMs > 0) {
+    const rateKey = `${companyCode}:${identifier}`;
+    if (loginLockedFor(rateKey) > 0) {
       res.status(429).json({ error: 'Muitas tentativas de login. Aguarde 15 minutos e tente novamente.' });
       return;
     }
-    const user = db.users.find(
-      (u) => !u.deletedAt && u.email.toLowerCase() === normalizedEmail,
-    );
+    const fail = (status = 401, error = 'Usuário ou senha inválidos.') => {
+      recordLoginFailure(rateKey);
+      res.status(status).json({ error });
+    };
 
-    if (!user || !user.active || (!isDemoMode() && user.isDemo)) {
-      recordLoginFailure(normalizedEmail);
-      res.status(401).json({ error: 'E-mail ou senha inválidos.' });
+    const codeCompany = companyCode
+      ? db.companies.find((c) => !c.deletedAt && normalizeCompanyCode(c.accessCode || '') === companyCode)
+      : undefined;
+    const matchesIdentifier = (u: User) =>
+      u.email.toLowerCase() === identifier
+      || (u.username || u.email.split('@')[0]).toLowerCase() === identifier;
+    // Com codigo, a busca fica restrita a empresa do codigo (isolamento).
+    const candidates = db.users.filter((u) => !u.deletedAt && matchesIdentifier(u)
+      && (!codeCompany || u.companyId === codeCompany.id || u.isSuperAdmin));
+    const user = candidates.length === 1 ? candidates[0] : undefined;
+
+    if (!user || !user.active || (!isDemoMode() && user.isDemo && !user.isSuperAdmin)) {
+      fail();
+      return;
+    }
+    // Funcionario exige o codigo da PROPRIA empresa; dono entra sem codigo,
+    // mas codigo de empresa inexistente/errado recusa tambem o dono.
+    if (user.isSuperAdmin) {
+      if (companyCode && !codeCompany) { fail(); return; }
+    } else if (!codeCompany || codeCompany.id !== user.companyId) {
+      fail();
       return;
     }
 
-    const profile = db.profiles.find((p) => p.id === user.profileId)!;
-    const valid = Boolean(user.passwordHash) && verifyPassword(password, user.passwordHash);
-    if (!valid) {
-      recordLoginFailure(normalizedEmail);
-      res.status(401).json({ error: 'E-mail ou senha inválidos.' });
-      return;
+    if (hasPin) {
+      if (!user.pinHash) { fail(401, 'Usuário ou PIN inválidos.'); return; }
+      const lockedUntil = user.pinLockedUntil ? new Date(user.pinLockedUntil).getTime() : 0;
+      if (lockedUntil > Date.now()) {
+        res.status(429).json({
+          error: 'PIN bloqueado por tentativas incorretas. Aguarde e tente novamente.',
+          retryAfterSeconds: Math.ceil((lockedUntil - Date.now()) / 1000),
+        });
+        return;
+      }
+      if (!verifyPassword(String(body.pin), user.pinHash)) {
+        user.pinFailedAttempts = (user.pinFailedAttempts ?? 0) + 1;
+        if (user.pinFailedAttempts >= 3) {
+          // Bloqueio progressivo: 30s, 60s, 120s... (teto 15 min).
+          const lockSeconds = Math.min(900, 30 * 2 ** (user.pinFailedAttempts - 3));
+          user.pinLockedUntil = new Date(Date.now() + lockSeconds * 1000).toISOString();
+          saveDb();
+          res.status(429).json({
+            error: 'PIN bloqueado por tentativas incorretas. Aguarde e tente novamente.',
+            retryAfterSeconds: lockSeconds,
+          });
+          return;
+        }
+        saveDb();
+        fail(401, 'Usuário ou PIN inválidos.');
+        return;
+      }
+      user.pinFailedAttempts = 0;
+      user.pinLockedUntil = null;
+    } else {
+      const valid = Boolean(user.passwordHash) && verifyPassword(body.password!, user.passwordHash);
+      if (!valid) { fail(); return; }
+      if (user.mustChangePassword && user.temporaryPasswordExpiresAt
+        && new Date(user.temporaryPasswordExpiresAt) < new Date()) {
+        res.status(403).json({ error: 'Senha temporária expirada. Peça uma nova recuperação de acesso.' });
+        return;
+      }
     }
-    loginFailures.delete(normalizedEmail);
+    loginFailures.delete(rateKey);
 
+    const profile = db.profiles.find((pp) => pp.id === user.profileId)!;
     const company = user.companyId > 0 ? db.companies.find((c) => c.id === user.companyId) : undefined;
     if (
       company &&
@@ -437,7 +688,7 @@ export function createApiRouter(): express.Router {
       const overdue = getOverdueSummary(db, company.id);
       const errorMsg =
         company.status === 'inadimplente'
-          ? 'Acesso bloqueado: existem faturas em aberto vencidas. Regularize o pagamento com a administração do ManutPro para liberar o sistema automaticamente.'
+          ? 'Acesso bloqueado: existem faturas em aberto vencidas. Regularize o pagamento com a administração do Disponzo para liberar o sistema automaticamente.'
           : company.status === 'suspensa'
             ? 'Acesso bloqueado: a assinatura desta empresa está temporariamente suspensa. Entre em contato com o suporte.'
             : 'Acesso bloqueado: esta conta empresarial foi cancelada.';
@@ -462,7 +713,7 @@ export function createApiRouter(): express.Router {
       'auth',
       user.id,
       'auth',
-      `Login realizado por ${user.email}`,
+      `Login realizado por ${user.email}${hasPin ? ' (PIN)' : ''}`,
       null,
       null,
       user.isSuperAdmin ? 0 : user.companyId,
@@ -472,6 +723,8 @@ export function createApiRouter(): express.Router {
     res.json({
       token,
       user: sanitizeUser(user, profile),
+      features: effectiveFeatures(user, profile),
+      mustChangePassword: Boolean(user.mustChangePassword),
       company: company ? sanitizeCompanyForClient(company, db) : null,
       profile,
       effectiveProfile: profile,
@@ -571,6 +824,8 @@ export function createApiRouter(): express.Router {
 
     res.json({
       user: sanitizeUser(user, profile),
+      features: effectiveFeatures(user, profile),
+      mustChangePassword: Boolean(user.mustChangePassword),
       company: company ? sanitizeCompanyForClient(company, db) : null,
       profile,
       effectiveProfile,
@@ -582,6 +837,39 @@ export function createApiRouter(): express.Router {
       availableCompanies: user.isSuperAdmin
         ? db.companies.filter((c) => !c.deletedAt).map((c) => ({ id: c.id, name: c.name, status: c.status }))
         : undefined,
+    });
+  });
+
+
+  // Troca de senha (obrigatoria apos senha temporaria de recuperacao).
+  router.post('/auth/change-password', authMiddleware, (req: AuthedRequest, res) => {
+    const db = getDb();
+    const { user, profile } = req.auth!;
+    const body = req.body as { currentPassword?: string; newPassword?: string; password?: string };
+    const newPassword = body.newPassword || body.password || '';
+    const passwordError = validateStrongPassword(newPassword);
+    if (passwordError) { res.status(400).json({ error: passwordError }); return; }
+    if (!user.mustChangePassword || body.currentPassword) {
+      if (!body.currentPassword || !verifyPassword(body.currentPassword, user.passwordHash)) {
+        res.status(401).json({ error: 'Senha atual inválida.' });
+        return;
+      }
+      if (body.currentPassword === newPassword) {
+        res.status(400).json({ error: 'A nova senha deve ser diferente da atual.' });
+        return;
+      }
+    }
+    user.passwordHash = hashPassword(newPassword);
+    user.mustChangePassword = false;
+    user.temporaryPasswordExpiresAt = null;
+    appendAudit(user, 'auth', user.id, 'auth', `Senha alterada por ${user.email}`, null, null,
+      user.isSuperAdmin ? 0 : user.companyId);
+    saveDb();
+    res.json({
+      ok: true,
+      user: sanitizeUser(user, profile),
+      features: effectiveFeatures(user, profile),
+      mustChangePassword: false,
     });
   });
 
@@ -1489,6 +1777,12 @@ export function createApiRouter(): express.Router {
 
     const plan = db.subscriptionPlans.find((p) => p.id === Number(body.planId)) || db.subscriptionPlans[0];
     const id = nextId(db.companies);
+    let accessCode = normalizeCompanyCode(String(body.accessCode || body.name || ''));
+    if (!accessCode) accessCode = `EMPRESA${id}`;
+    if (db.companies.some((c) => !c.deletedAt
+      && normalizeCompanyCode(c.accessCode || '') === accessCode)) {
+      accessCode = `${accessCode}${id}`;
+    }
     const todayDate = new Date(nowInSaoPaulo());
     const today = todayDate.toISOString().slice(0, 10);
     const trialDays = Math.max(0, Math.trunc(Number(body.trialDays ?? 14)));
@@ -1530,6 +1824,10 @@ export function createApiRouter(): express.Router {
       onboardingStep: 1,
       // Aprendizado nasce DESATIVADO; só o Dono ativa depois, por empresa.
       learningEnabled: false,
+      accessCode,
+      operatorBlocks: {},
+      operatorNotice: '',
+      operatorWeeklyGoal: 0,
       active: status === 'ativa' || status === 'em_teste',
       createdAt: new Date().toISOString(),
       deletedAt: null,
@@ -1549,6 +1847,9 @@ export function createApiRouter(): express.Router {
       name: adminName,
       email: normalizedAdminEmail,
       passwordHash: hasInitialPassword ? hashPassword(body.adminPassword!.trim()) : '',
+      username: normalizedAdminEmail.split('@')[0],
+      featurePermissions: {},
+      unitIds: [],
       department: 'Administração',
       active: true,
       notificationPreferences: defaultNotificationPreferences(),
@@ -1651,6 +1952,13 @@ export function createApiRouter(): express.Router {
     if (body.paymentStatus !== undefined) company.paymentStatus = body.paymentStatus;
     // Só o Dono (esta rota é requireSuperAdmin) liga/desliga o aprendizado.
     if (body.learningEnabled !== undefined) company.learningEnabled = body.learningEnabled === true;
+    if (body.accessCode !== undefined) {
+      const nextCode = normalizeCompanyCode(String(body.accessCode));
+      if (nextCode && !db.companies.some((c) => c.id !== company.id && !c.deletedAt
+        && normalizeCompanyCode(c.accessCode || '') === nextCode)) {
+        company.accessCode = nextCode;
+      }
+    }
 
     appendAudit(req.auth!.user, 'companies', id, 'update', `Empresa ${company.name} atualizada`, null, null, 0);
     saveDb();
@@ -2088,6 +2396,7 @@ export function createApiRouter(): express.Router {
         pausada: 'Pausada',
         aguardando_peca: 'Aguard. Peça',
         aguardando_terceiro: 'Aguard. Terceiro',
+        aguardando_parecer: 'Aguard. Parecer',
         concluida: 'Concluída',
         cancelada: 'Cancelada',
       };
@@ -2502,9 +2811,11 @@ export function createApiRouter(): express.Router {
     const totalCost = round2(orders.reduce((s, w) => s + w.totalCost, 0));
     const totalDowntime = round2(orders.reduce((s, w) => s + w.downtimeHours, 0));
 
+    const company = db.companies.find((c) => c.id === companyId);
+    const qrCodePayload = `disponzo://asset/${normalizeCompanyCode(company?.accessCode || String(companyId))}/${asset.tag}`;
     let qrSvg = '';
     try {
-      qrSvg = await QRCode.toString(asset.qrCodePayload, {
+      qrSvg = await QRCode.toString(qrCodePayload, {
         type: 'svg',
         margin: 1,
         width: 180,
@@ -2516,6 +2827,7 @@ export function createApiRouter(): express.Router {
     res.json({
       asset: {
         ...asset,
+        qrCodePayload,
         areaName: area?.name || 'Planta Geral',
         costCenterName: cc ? `${cc.code} · ${cc.name}` : '—',
         responsibleName: resp?.name || '—',
@@ -2524,6 +2836,7 @@ export function createApiRouter(): express.Router {
         equipmentTypeFields: eqType?.customFields || [],
       },
       qrSvg,
+      qrCodePayload,
       children,
       documents: docs,
       spareParts: spareLinks,
@@ -2535,7 +2848,7 @@ export function createApiRouter(): express.Router {
     });
   });
 
-  router.post('/assets', requirePermission('ativos', 'create'), (req: AuthedRequest, res) => {
+  router.post('/assets', requirePermission('ativos', 'create'), requireFeature('equipamentos'), (req: AuthedRequest, res) => {
     const db = getDb();
     const companyId = getTenantId(req);
     const company = db.companies.find((c) => c.id === companyId);
@@ -2591,7 +2904,10 @@ export function createApiRouter(): express.Router {
       operatingHours: Number(body.operatingHours || 0),
       acquisitionValue: Number(body.acquisitionValue || 0),
       technicalSpecs: body.technicalSpecs || {},
-      qrCodePayload: `MANUTPRO:ASSET:${tag}:${id}`,
+      unitId: body.unitId ? Number(body.unitId) : null,
+      hourMeter: body.hourMeter !== undefined ? Number(body.hourMeter) : Number(body.operatingHours || 0),
+      warrantyUntil: body.warrantyUntil ?? null,
+      qrCodePayload: `disponzo://asset/${normalizeCompanyCode(company?.accessCode || String(companyId))}/${tag}`,
       createdAt: new Date().toISOString(),
       deletedAt: null,
     };
@@ -2650,7 +2966,7 @@ export function createApiRouter(): express.Router {
     res.status(201).json({ asset: created, createdPlans });
   });
 
-  router.put('/assets/:id', requirePermission('ativos', 'edit'), (req: AuthedRequest, res) => {
+  router.put('/assets/:id', requirePermission('ativos', 'edit'), requireFeature('equipamentos'), (req: AuthedRequest, res) => {
     const db = getDb();
     const companyId = getTenantId(req);
     const id = Number(req.params.id);
@@ -2679,13 +2995,20 @@ export function createApiRouter(): express.Router {
     if (body.status !== undefined) asset.status = body.status;
     if (body.operatingHours !== undefined) asset.operatingHours = Number(body.operatingHours);
     if (body.acquisitionValue !== undefined) asset.acquisitionValue = Number(body.acquisitionValue);
+    if (body.unitId !== undefined) asset.unitId = body.unitId ? Number(body.unitId) : null;
+    if (body.hourMeter !== undefined) asset.hourMeter = Number(body.hourMeter);
+    if (body.warrantyUntil !== undefined) asset.warrantyUntil = body.warrantyUntil;
+    if (body.tag !== undefined) {
+      const company = db.companies.find((c) => c.id === companyId);
+      asset.qrCodePayload = `disponzo://asset/${normalizeCompanyCode(company?.accessCode || String(companyId))}/${asset.tag}`;
+    }
 
     appendAudit(req.auth!.user, 'assets', id, 'update', `Equipamento ${asset.tag} atualizado`, before, asset);
     saveDb();
     res.json({ asset });
   });
 
-  router.delete('/assets/:id', requirePermission('ativos', 'delete'), (req: AuthedRequest, res) => {
+  router.delete('/assets/:id', requirePermission('ativos', 'delete'), requireFeature('equipamentos'), (req: AuthedRequest, res) => {
     const db = getDb();
     const companyId = getTenantId(req);
     const id = Number(req.params.id);
@@ -3047,7 +3370,7 @@ export function createApiRouter(): express.Router {
     });
   });
 
-  router.post('/work-orders', requirePermission('ordens_servico', 'create'), (req: AuthedRequest, res) => {
+  router.post('/work-orders', requirePermission('ordens_servico', 'create'), requireFeature('criar_os'), (req: AuthedRequest, res) => {
     const db = getDb();
     const body = req.body as Partial<WorkOrder>;
     if (!body.assetId || !body.description?.trim()) {
@@ -3055,10 +3378,27 @@ export function createApiRouter(): express.Router {
       return;
     }
 
+    const tenantId = getTenantId(req);
+    const assetCheck = db.assets.find((a) =>
+      a.id === Number(body.assetId) && !a.deletedAt && a.companyId === tenantId);
+    if (!assetCheck) {
+      res.status(404).json({ error: 'Equipamento não encontrado nesta empresa.' });
+      return;
+    }
+    if (body.responsibleId && !db.technicians.some((t) =>
+      t.id === Number(body.responsibleId) && !t.deletedAt && t.companyId === tenantId)
+      && !db.users.some((u) =>
+        u.id === Number(body.responsibleId) && !u.deletedAt && u.companyId === tenantId)) {
+      res.status(400).json({ error: 'Responsável não encontrado nesta empresa.' });
+      return;
+    }
     const id = nextId(db.workOrders);
     const code = `OS-${String(id).padStart(4, '0')}`;
     const now = new Date().toISOString();
-    const status: WorkOrderStatus = body.status || 'aberta';
+    // OS nasce aberta/programada: execucao e conclusao passam pelo fluxo do mecanico.
+    const status: WorkOrderStatus = body.status === 'programada' || body.scheduledAt
+      ? 'programada'
+      : 'aberta';
 
     const created: WorkOrder = {
       id,
@@ -3074,7 +3414,8 @@ export function createApiRouter(): express.Router {
       status,
       description: body.description.trim(),
       teamName: body.teamName?.trim() || 'Equipe Manutenção',
-      dueDate: body.dueDate || new Date(Date.now() + 3 * 86400000).toISOString(),
+      dueDate: body.dueDate || body.scheduledAt || new Date(Date.now() + 3 * 86400000).toISOString(),
+      scheduledAt: body.scheduledAt || body.dueDate || undefined,
       estimatedHours: Number(body.estimatedHours || 2),
       actualHours: 0,
       downtimeHours: Number(body.downtimeHours || 0),
@@ -3101,10 +3442,7 @@ export function createApiRouter(): express.Router {
       { id: baseCheckId + 2, companyId: getTenantId(req), workOrderId: id, label: 'Teste funcional e liberação operacional', checked: false, evidencePhotoUrl: '', sortOrder: 3 },
     );
 
-    const asset = db.assets.find((a) => a.id === created.assetId);
-    if (created.orderType === 'corretiva_emergencial' && status === 'em_execucao') {
-      if (asset) asset.status = 'em_manutencao';
-    }
+    const asset = assetCheck;
 
     emitWorkOrderEventNotifications(db, created, asset, { isNew: true });
 
@@ -3118,7 +3456,35 @@ export function createApiRouter(): express.Router {
     wo: WorkOrder,
     payload: Partial<WorkOrder>,
     actor: { id: number; name: string },
+    auth?: NonNullable<AuthedRequest['auth']>,
   ): { ok: true } | { ok: false; error: string } {
+    // Atalhos fechados: execucao/pausa/finalizacao/conclusao/reagendamento
+    // so pelos fluxos proprios (cronometro do mecanico, parecer+assinatura,
+    // reagendamento com motivo e historico).
+    if (payload.status !== undefined && payload.status !== wo.status) {
+      if (payload.status === 'concluida') {
+        return { ok: false, error: 'Concluir exige finalizar o serviço e registrar parecer técnico com assinatura (fluxo do mecânico).' };
+      }
+      if (payload.status === 'em_execucao' || payload.status === 'pausada'
+        || payload.status === 'aguardando_parecer') {
+        return { ok: false, error: 'Use o cronômetro de execução do mecânico para iniciar, pausar e finalizar.' };
+      }
+      if (wo.status === 'concluida') {
+        return { ok: false, error: 'OS concluída não pode mudar de status.' };
+      }
+    }
+    if (payload.dueDate !== undefined && payload.dueDate !== wo.dueDate) {
+      return { ok: false, error: 'Para mudar a data, use o reagendamento com motivo (histórico registrado).' };
+    }
+    if (payload.scheduledAt !== undefined && payload.scheduledAt !== wo.scheduledAt) {
+      return { ok: false, error: 'Para mudar a data, use o reagendamento com motivo (histórico registrado).' };
+    }
+    if (payload.responsibleId !== undefined
+      && (payload.responsibleId ? Number(payload.responsibleId) : null) !== wo.responsibleId
+      && auth && !auth.user.isSuperAdmin
+      && !userHasFeature(db, auth.user, 'atribuir_responsavel')) {
+      return { ok: false, error: 'Sem permissão para atribuir responsável.' };
+    }
     const nextRootCause = payload.rootCause !== undefined ? payload.rootCause : wo.rootCause;
     const nextActionTaken = payload.actionTaken !== undefined ? payload.actionTaken : wo.actionTaken;
     const nextDowntime = payload.downtimeHours !== undefined ? Number(payload.downtimeHours) : wo.downtimeHours;
@@ -3215,7 +3581,7 @@ export function createApiRouter(): express.Router {
       return;
     }
     const previousResponsibleId = wo.responsibleId;
-    const result = applyWorkOrderUpdate(db, wo, req.body as Partial<WorkOrder>, req.auth!.user);
+    const result = applyWorkOrderUpdate(db, wo, req.body as Partial<WorkOrder>, req.auth!.user, req.auth!);
     if (!result.ok) {
       res.status(400).json({ error: result.error });
       return;
@@ -3238,7 +3604,7 @@ export function createApiRouter(): express.Router {
       return;
     }
     const previousResponsibleId = wo.responsibleId;
-    const result = applyWorkOrderUpdate(db, wo, req.body as Partial<WorkOrder>, req.auth!.user);
+    const result = applyWorkOrderUpdate(db, wo, req.body as Partial<WorkOrder>, req.auth!.user, req.auth!);
     if (!result.ok) {
       res.status(400).json({ error: result.error });
       return;
@@ -3252,18 +3618,37 @@ export function createApiRouter(): express.Router {
     res.json({ workOrder: wo });
   });
 
-  router.patch('/work-orders/:id/checklist/:itemId', requirePermission('ordens_servico', 'edit'), (req: AuthedRequest, res) => {
+  router.patch('/work-orders/:id/checklist/:itemId', (req: AuthedRequest, res) => {
     const db = getDb();
     const woId = Number(req.params.id);
     const itemId = Number(req.params.itemId);
-    const item = db.workOrderChecklistItems.find((c) => c.id === itemId && c.workOrderId === woId);
-    if (!item) {
+    const wo = db.workOrders.find((w) =>
+      w.id === woId && !w.deletedAt && w.companyId === getTenantId(req));
+    const item = wo
+      ? db.workOrderChecklistItems.find((c) => c.id === itemId && c.workOrderId === woId)
+      : undefined;
+    if (!wo || !item) {
       res.status(404).json({ error: 'Item de checklist não encontrado.' });
       return;
     }
+    if (!canActOnExecution(db, req, wo, 'checklist')) {
+      res.status(403).json({ error: 'Somente o mecânico que está executando marca o checklist.' });
+      return;
+    }
+    if (!wo.executionStartedAt || wo.executionFinishedAt) {
+      res.status(400).json({ error: 'Checklist só pode ser marcado após iniciar e antes de finalizar o serviço.' });
+      return;
+    }
     const { checked, evidencePhotoUrl } = req.body as { checked?: boolean; evidencePhotoUrl?: string };
+    if (evidencePhotoUrl !== undefined && evidencePhotoUrl !== ''
+      && !validImageDataUrl(evidencePhotoUrl)) {
+      res.status(400).json({ error: 'Foto de evidência inválida: envie imagem (data:image) de até ~1,1 MB.' });
+      return;
+    }
     if (checked !== undefined) item.checked = Boolean(checked);
     if (evidencePhotoUrl !== undefined) item.evidencePhotoUrl = evidencePhotoUrl;
+    auditAs(req, 'work_orders', wo.id, 'update',
+      `Checklist da ${wo.code} atualizado por ${req.auth!.user.name}`);
     saveDb();
     res.json({ item });
   });
@@ -3282,9 +3667,17 @@ export function createApiRouter(): express.Router {
       endedAt?: string;
       hours?: number;
     };
+    if (wo.executionFinishedAt || wo.status === 'concluida' || wo.status === 'cancelada') {
+      res.status(400).json({ error: 'Apontamento manual não substitui o cronômetro nem altera OS finalizada.' });
+      return;
+    }
     const tech = db.technicians.find((t) => t.id === Number(technicianId) && !t.deletedAt && t.companyId === getTenantId(req));
     if (!tech) {
       res.status(400).json({ error: 'Selecione um técnico válido.' });
+      return;
+    }
+    if (req.auth!.profile.slug === 'tecnico' && tech.userId !== req.auth!.user.id) {
+      res.status(403).json({ error: 'Mecânico só aponta horas para si mesmo.' });
       return;
     }
     let calcHours = Number(hours || 0);
@@ -3320,6 +3713,16 @@ export function createApiRouter(): express.Router {
     const wo = db.workOrders.find((w) => w.id === woId && !w.deletedAt && w.companyId === getTenantId(req));
     if (!wo) {
       res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
+      return;
+    }
+    if (wo.status === 'concluida' || wo.status === 'cancelada') {
+      res.status(400).json({ error: 'Não é possível baixar peças em OS concluída/cancelada.' });
+      return;
+    }
+    if (!isOwnerReq(req)
+      && !userHasFeature(db, req.auth!.user, 'baixar_pecas')
+      && !canActOnExecution(db, req, wo, 'executar_servico')) {
+      res.status(403).json({ error: 'Sem permissão para baixar peças.' });
       return;
     }
     const { partId, quantity, movementType = 'saida_os', notes } = req.body as {
@@ -3468,7 +3871,7 @@ export function createApiRouter(): express.Router {
     });
   });
 
-  router.post('/preventives', requirePermission('preventivas', 'create'), (req: AuthedRequest, res) => {
+  router.post('/preventives', requirePermission('preventivas', 'create'), requireFeature('criar_planejadas'), (req: AuthedRequest, res) => {
     const db = getDb();
     const companyId = getTenantId(req);
     const body = req.body as Partial<PreventivePlan>;
@@ -3509,7 +3912,7 @@ export function createApiRouter(): express.Router {
     res.status(201).json({ plan: created });
   });
 
-  router.put('/preventives/:id', requirePermission('preventivas', 'edit'), (req: AuthedRequest, res) => {
+  router.put('/preventives/:id', requirePermission('preventivas', 'edit'), requireFeature('criar_planejadas'), (req: AuthedRequest, res) => {
     const db = getDb();
     const companyId = getTenantId(req);
     const id = Number(req.params.id);
@@ -3546,7 +3949,7 @@ export function createApiRouter(): express.Router {
   });
 
   // Agrupar 2+ preventivas próximas do mesmo equipamento em UMA ÚNICA OS
-  router.post('/preventives/merge', requirePermission('preventivas', 'edit'), async (req: AuthedRequest, res) => {
+  router.post('/preventives/merge', requirePermission('preventivas', 'edit'), requireFeature('criar_planejadas'), async (req: AuthedRequest, res) => {
     const db = getDb();
     const companyId = getTenantId(req);
     const company = db.companies.find((c) => c.id === companyId);
@@ -3737,7 +4140,7 @@ export function createApiRouter(): express.Router {
     res.json({ ok: true });
   });
 
-  router.post('/preventives/generate', requirePermission('preventivas', 'approve'), (req: AuthedRequest, res) => {
+  router.post('/preventives/generate', requirePermission('preventivas', 'approve'), requireFeature('criar_planejadas'), (req: AuthedRequest, res) => {
     const db = getDb();
     const companyId = getTenantId(req);
     const { planId } = req.body as { planId?: number };
@@ -4153,7 +4556,7 @@ export function createApiRouter(): express.Router {
     });
   });
 
-  router.post('/purchases', requirePermission('compras', 'create'), (req: AuthedRequest, res) => {
+  router.post('/purchases', requirePermission('compras', 'create'), requireFeature('compras'), (req: AuthedRequest, res) => {
     const db = getDb();
     const { partId, workOrderId, supplierId, quantity, unitPrice, notes } = req.body as {
       partId?: number;
@@ -4196,7 +4599,7 @@ export function createApiRouter(): express.Router {
     res.status(201).json({ purchaseRequest: created });
   });
 
-  router.patch('/purchases/:id/status', requirePermission('compras', 'edit'), (req: AuthedRequest, res) => {
+  router.patch('/purchases/:id/status', requirePermission('compras', 'edit'), requireFeature('aprovar_compras'), (req: AuthedRequest, res) => {
     const db = getDb();
     const id = Number(req.params.id);
     const pr = db.purchaseRequests.find((p) => p.id === id && !p.deletedAt && p.companyId === getTenantId(req));
@@ -4741,7 +5144,7 @@ export function createApiRouter(): express.Router {
     });
   });
 
-  router.post('/admin/users', requirePermission('administracao', 'create'), (req: AuthedRequest, res) => {
+  router.post('/admin/users', requirePermission('administracao', 'create'), requireFeature('gerenciar_usuarios'), (req: AuthedRequest, res) => {
     const db = getDb();
     const companyId = getTenantId(req);
     const company = db.companies.find((c) => c.id === companyId);
@@ -4756,12 +5159,13 @@ export function createApiRouter(): express.Router {
       }
     }
 
-    const { name, email, password, profileId, department } = req.body as {
+    const { name, email, password, profileId, department, username } = req.body as {
       name?: string;
       email?: string;
       password?: string;
       profileId?: number;
       department?: string;
+      username?: string;
     };
     if (!name?.trim() || !email?.trim() || !password || validateStrongPassword(password)) {
       res.status(400).json({ error: 'Nome, e-mail e senha forte (mínimo 8 caracteres, letras e números) são obrigatórios.' });
@@ -4777,6 +5181,12 @@ export function createApiRouter(): express.Router {
       res.status(403).json({ error: 'Apenas Super Administrador pode atribuir este perfil.' });
       return;
     }
+    const normalizedUsername = (username?.trim() || normalized.split('@')[0]).toLowerCase();
+    if (db.users.some((u) => !u.deletedAt && u.companyId === companyId
+      && (u.username || u.email.split('@')[0]).toLowerCase() === normalizedUsername)) {
+      res.status(400).json({ error: 'Já existe um usuário com este nome de usuário nesta empresa.' });
+      return;
+    }
     const id = nextId(db.users);
     const created = {
       id,
@@ -4784,6 +5194,9 @@ export function createApiRouter(): express.Router {
       profileId: Number(profileId || 6),
       name: name.trim(),
       email: normalized,
+      username: normalizedUsername,
+      featurePermissions: {},
+      unitIds: [] as number[],
       passwordHash: hashPassword(password),
       department: department?.trim() || 'Manutenção',
       active: true,
@@ -4797,13 +5210,17 @@ export function createApiRouter(): express.Router {
     res.status(201).json({ user: sanitizeUser(created, targetProf) });
   });
 
-  router.put('/admin/users/:id', requirePermission('administracao', 'edit'), (req: AuthedRequest, res) => {
+  router.put('/admin/users/:id', requirePermission('administracao', 'edit'), requireFeature('gerenciar_usuarios'), (req: AuthedRequest, res) => {
     const db = getDb();
     const companyId = getTenantId(req);
     const id = Number(req.params.id);
     const user = db.users.find((u) => u.id === id && !u.deletedAt && (u.companyId === companyId || req.auth!.user.isSuperAdmin));
     if (!user) {
       res.status(404).json({ error: 'Usuário não encontrado.' });
+      return;
+    }
+    if (user.isSuperAdmin) {
+      res.status(403).json({ error: 'A conta do dono do sistema não pode ser alterada por aqui.' });
       return;
     }
     const { name, profileId, department, active, password } = req.body as {
@@ -4813,11 +5230,29 @@ export function createApiRouter(): express.Router {
       active?: boolean;
       password?: string;
     };
+    if (profileId !== undefined) {
+      const targetProf = db.profiles.find((prof) => prof.id === Number(profileId));
+      if (!targetProf || targetProf.slug === 'super_admin') {
+        res.status(403).json({ error: 'Perfil inválido para usuário de empresa.' });
+        return;
+      }
+      user.profileId = Number(profileId);
+    }
+    if (password) {
+      const passwordError = validateStrongPassword(password);
+      if (passwordError) {
+        res.status(400).json({ error: passwordError });
+        return;
+      }
+    }
     if (name !== undefined) user.name = name.trim();
-    if (profileId !== undefined) user.profileId = Number(profileId);
     if (department !== undefined) user.department = department.trim();
     if (active !== undefined) user.active = Boolean(active);
-    if (password && password.length >= 6) user.passwordHash = hashPassword(password);
+    if (password) {
+      user.passwordHash = hashPassword(password);
+      user.mustChangePassword = true;
+      user.temporaryPasswordExpiresAt = null;
+    }
 
     appendAudit(req.auth!.user, 'users', id, 'update', `Usuário ${user.email} atualizado`);
     saveDb();
@@ -4825,7 +5260,7 @@ export function createApiRouter(): express.Router {
     res.json({ user: sanitizeUser(user, prof) });
   });
 
-  router.delete('/admin/users/:id', requirePermission('administracao', 'delete'), (req: AuthedRequest, res) => {
+  router.delete('/admin/users/:id', requirePermission('administracao', 'delete'), requireFeature('gerenciar_usuarios'), (req: AuthedRequest, res) => {
     const db = getDb();
     const companyId = getTenantId(req);
     const id = Number(req.params.id);
@@ -4836,6 +5271,10 @@ export function createApiRouter(): express.Router {
     const user = db.users.find((u) => u.id === id && !u.deletedAt && (u.companyId === companyId || req.auth!.user.isSuperAdmin));
     if (!user) {
       res.status(404).json({ error: 'Usuário não encontrado.' });
+      return;
+    }
+    if (user.isSuperAdmin) {
+      res.status(403).json({ error: 'A conta do dono do sistema não pode ser excluída.' });
       return;
     }
     user.deletedAt = new Date().toISOString();
@@ -4995,7 +5434,7 @@ export function createApiRouter(): express.Router {
           operatingHours: 0,
           acquisitionValue: 0,
           technicalSpecs: {},
-          qrCodePayload: `MANUTPRO:ASSET:${tag.toUpperCase()}:${id}`,
+          qrCodePayload: `disponzo://asset/${normalizeCompanyCode(db.companies.find((c) => c.id === companyId)?.accessCode || String(companyId))}/${tag.toUpperCase()}`,
           createdAt: new Date().toISOString(),
           deletedAt: null,
         });
@@ -5065,6 +5504,1517 @@ export function createApiRouter(): express.Router {
     }
     res.json({ imported: result.imported, errors: result.errors });
   });
+
+  // =========================================================================
+  // DISPONZO — permissoes individuais, PIN, tela do operador, agenda,
+  // execucao pelo mecanico, reagendamento, recuperacao do dono, cadastros
+  // (unidades/instrumentos/contratos), horimetro/sensor, relatorios/TV/
+  // auditoria/exportacao/importacao previa/integracoes.
+  // =========================================================================
+  const isCompanyAdmin = (req: AuthedRequest) =>
+    isOwnerReq(req) || req.auth!.profile.slug === 'admin';
+  const canManageUsers = (req: AuthedRequest) =>
+    isOwnerReq(req)
+    || (req.auth!.profile.slug === 'admin' && userHasFeature(getDb(), req.auth!.user, 'gerenciar_usuarios'));
+  const canWriteCatalog = (req: AuthedRequest) =>
+    isOwnerReq(req)
+    || (['admin', 'gestor', 'pcm'].includes(req.auth!.profile.slug)
+      && (userHasFeature(getDb(), req.auth!.user, 'equipamentos')
+        || userHasFeature(getDb(), req.auth!.user, 'gerenciar_usuarios')));
+
+  // --- Permissoes individuais por pessoa -----------------------------------
+  router.get('/admin/feature-permissions', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return;
+    if (!canManageUsers(req)) {
+      res.status(403).json({ error: 'Apenas a conta principal (administrador) ou o dono gerenciam permissões.' });
+      return;
+    }
+    const users = db.users
+      .filter((u) => !u.deletedAt && u.companyId === company.id && !u.isSuperAdmin)
+      .map((u) => {
+        const profile = profileOf(db, u);
+        return {
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          username: u.username || u.email.split('@')[0],
+          profileSlug: profile?.slug,
+          profileName: profile?.name,
+          active: u.active,
+          hasPin: Boolean(u.pinHash),
+          base: profile ? baseFeaturesForProfile(profile.slug) : {},
+          features: profile ? effectiveFeatures(u, profile) : {},
+          adjustedKeys: Object.keys(u.featurePermissions ?? {}),
+          unitIds: Array.isArray(u.unitIds) ? u.unitIds : [],
+        };
+      });
+    res.json({
+      catalog: FEATURE_CATALOG,
+      users,
+      units: db.companyUnits.filter((u) => !u.deletedAt && u.companyId === company.id),
+    });
+  });
+
+  function featurePermissionTarget(req: AuthedRequest, res: express.Response) {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return null;
+    if (!canManageUsers(req)) {
+      res.status(403).json({ error: 'Apenas a conta principal (administrador) ou o dono gerenciam permissões.' });
+      return null;
+    }
+    const target = db.users.find((u) => u.id === Number(req.params.id) && !u.deletedAt);
+    if (target?.isSuperAdmin) {
+      res.status(403).json({ error: 'As permissões do dono do sistema não podem ser alteradas.' });
+      return null;
+    }
+    if (!target || target.companyId !== company.id) {
+      res.status(404).json({ error: 'Usuário não encontrado nesta empresa.' });
+      return null;
+    }
+    return { db, company, target };
+  }
+
+  router.put('/admin/users/:id/feature-permissions', (req: AuthedRequest, res) => {
+    const ctx = featurePermissionTarget(req, res);
+    if (!ctx) return;
+    const { db, company, target } = ctx;
+    const body = req.body as {
+      permissions?: Partial<Record<FeatureKey, boolean>>;
+      unitIds?: number[];
+    };
+    const profile = profileOf(db, target);
+    const permissions = body.permissions ?? {};
+    for (const [key, value] of Object.entries(permissions)) {
+      const catalogItem = FEATURE_CATALOG.find((f) => f.key === key);
+      if (!catalogItem || typeof value !== 'boolean') {
+        res.status(400).json({ error: `Permissão inválida: ${key}.` });
+        return;
+      }
+      if (catalogItem.mechanicOnly && value && profile?.slug !== 'tecnico') {
+        res.status(400).json({
+          error: 'Executar serviço, checklist e parecer técnico são exclusivos do mecânico (técnico).',
+        });
+        return;
+      }
+    }
+    if (target.id === req.auth!.user.id && permissions.gerenciar_usuarios === false) {
+      res.status(400).json({ error: 'A conta principal não pode remover o próprio acesso de gerenciar usuários.' });
+      return;
+    }
+    let unitIds: number[] | undefined;
+    if (body.unitIds !== undefined) {
+      if (!Array.isArray(body.unitIds)) {
+        res.status(400).json({ error: 'unitIds deve ser uma lista de unidades.' });
+        return;
+      }
+      unitIds = [...new Set(body.unitIds.map(Number))];
+      const valid = unitIds.every((id) =>
+        db.companyUnits.some((u) => u.id === id && !u.deletedAt && u.companyId === company.id));
+      if (!valid) {
+        res.status(400).json({ error: 'Unidade não encontrada nesta empresa.' });
+        return;
+      }
+    }
+    const before = { featurePermissions: { ...(target.featurePermissions ?? {}) }, unitIds: target.unitIds ?? [] };
+    target.featurePermissions = { ...(target.featurePermissions ?? {}), ...permissions };
+    if (unitIds !== undefined) target.unitIds = unitIds;
+    auditAs(req, 'users', target.id, 'update',
+      `Permissões individuais de ${target.name} atualizadas por ${req.auth!.user.name}`,
+      before, { featurePermissions: target.featurePermissions, unitIds: target.unitIds ?? [] });
+    saveDb();
+    res.json({
+      user: sanitizeUser(target, profile),
+      features: profile ? effectiveFeatures(target, profile) : {},
+      adjustedKeys: Object.keys(target.featurePermissions ?? {}),
+      unitIds: target.unitIds ?? [],
+    });
+  });
+
+  router.post('/admin/users/:id/feature-permissions/reset', (req: AuthedRequest, res) => {
+    const ctx = featurePermissionTarget(req, res);
+    if (!ctx) return;
+    const { target } = ctx;
+    const profile = profileOf(ctx.db, target);
+    target.featurePermissions = {};
+    target.unitIds = [];
+    auditAs(req, 'users', target.id, 'update',
+      `Permissões de ${target.name} restauradas à base do perfil por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({
+      user: sanitizeUser(target, profile),
+      features: profile ? effectiveFeatures(target, profile) : {},
+      adjustedKeys: [],
+      unitIds: [],
+    });
+  });
+
+  // --- PIN do funcionario (admin/dono define ou remove) ---------------------
+  router.put('/admin/users/:id/pin', (req: AuthedRequest, res) => {
+    const ctx = featurePermissionTarget(req, res);
+    if (!ctx) return;
+    const { target } = ctx;
+    const { pin } = req.body as { pin?: string | number | null };
+    if (pin === null || pin === undefined || pin === '') {
+      target.pinHash = undefined;
+      target.pinFailedAttempts = 0;
+      target.pinLockedUntil = null;
+      auditAs(req, 'users', target.id, 'update', `PIN de ${target.name} removido por ${req.auth!.user.name}`);
+      saveDb();
+      res.json({ ok: true, hasPin: false });
+      return;
+    }
+    const pinText = String(pin);
+    if (!/^\d{4,6}$/.test(pinText)) {
+      res.status(400).json({ error: 'O PIN deve ter de 4 a 6 dígitos numéricos.' });
+      return;
+    }
+    target.pinHash = hashPassword(pinText);
+    target.pinFailedAttempts = 0;
+    target.pinLockedUntil = null;
+    auditAs(req, 'users', target.id, 'update', `PIN de ${target.name} definido por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({ ok: true, hasPin: true });
+  });
+
+  // --- Tela do operador ------------------------------------------------------
+  router.get('/company/operator-screen', (req: AuthedRequest, res) => {
+    const company = requireTenant(req, res);
+    if (!company) return;
+    res.json({
+      blocks: company.operatorBlocks ?? {},
+      notice: company.operatorNotice ?? '',
+      weeklyGoal: company.operatorWeeklyGoal ?? 0,
+      availableBlocks: OPERATOR_BLOCKS,
+    });
+  });
+
+  router.put('/company/operator-screen', (req: AuthedRequest, res) => {
+    const company = requireTenant(req, res);
+    if (!company) return;
+    if (!isCompanyAdmin(req)) {
+      res.status(403).json({ error: 'Apenas o administrador da empresa ou o dono alteram a tela do operador.' });
+      return;
+    }
+    const body = req.body as { blocks?: Record<string, boolean>; notice?: string; weeklyGoal?: number };
+    if (body.blocks !== undefined) {
+      const validKeys = new Set<string>(OPERATOR_BLOCKS.map((b) => b.key));
+      for (const [key, value] of Object.entries(body.blocks)) {
+        if (!validKeys.has(key) || typeof value !== 'boolean') {
+          res.status(400).json({ error: `Bloco inválido: ${key}.` });
+          return;
+        }
+      }
+      company.operatorBlocks = { ...(company.operatorBlocks ?? {}), ...body.blocks };
+    }
+    if (body.notice !== undefined) company.operatorNotice = String(body.notice).slice(0, 500);
+    if (body.weeklyGoal !== undefined) {
+      const goal = Number(body.weeklyGoal);
+      if (!Number.isFinite(goal) || goal < 0) {
+        res.status(400).json({ error: 'Meta semanal inválida.' });
+        return;
+      }
+      company.operatorWeeklyGoal = Math.trunc(goal);
+    }
+    auditAs(req, 'companies', company.id, 'update',
+      `Tela do operador atualizada por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({
+      blocks: company.operatorBlocks ?? {},
+      notice: company.operatorNotice ?? '',
+      weeklyGoal: company.operatorWeeklyGoal ?? 0,
+      availableBlocks: OPERATOR_BLOCKS,
+    });
+  });
+
+  // --- Agenda ----------------------------------------------------------------
+  router.get('/agenda', requireFeature('agenda'), (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return;
+    const { user } = req.auth!;
+    const restrictedUnitIds = !isOwnerReq(req) && req.auth!.profile.slug !== 'admin'
+      && Array.isArray(user.unitIds) && user.unitIds.length > 0
+      ? new Set(user.unitIds)
+      : null;
+    const parseBound = (value: unknown, endOfDay: boolean): number | null => {
+      if (!value) return null;
+      const text = String(value);
+      const time = new Date(text).getTime();
+      if (Number.isNaN(time)) return null;
+      return endOfDay && /^\d{4}-\d{2}-\d{2}$/.test(text) ? time + 86399999 : time;
+    };
+    const from = parseBound(req.query.from, false) ?? Date.now() - 30 * 86400000;
+    const to = parseBound(req.query.to, true) ?? Date.now() + 60 * 86400000;
+    const unitFilter = req.query.unitId ? Number(req.query.unitId) : null;
+    const assetFilter = req.query.assetId ? Number(req.query.assetId) : null;
+    const typeFilter = req.query.type ? String(req.query.type) : null;
+
+    const assets = getActiveAssets(db, company.id).filter((a) =>
+      (!restrictedUnitIds || (a.unitId != null && restrictedUnitIds.has(a.unitId)))
+      && (unitFilter == null || a.unitId === unitFilter)
+      && (assetFilter == null || a.id === assetFilter));
+    const assetById = new Map(assets.map((a) => [a.id, a]));
+    const inRange = (iso: string) => {
+      const t = new Date(iso).getTime();
+      return !Number.isNaN(t) && t >= from && t <= to;
+    };
+
+    type AgendaEvent = Record<string, unknown> & { scheduledAt: string };
+    const events: AgendaEvent[] = [];
+    const orders = getActiveOrders(db, company.id).filter((w) => w.status !== 'cancelada');
+    for (const wo of orders) {
+      const asset = assetById.get(wo.assetId);
+      if (!asset) continue;
+      const scheduledAt = wo.scheduledAt || wo.dueDate;
+      if (!inRange(scheduledAt)) continue;
+      if (typeFilter && typeFilter !== 'os' && typeFilter !== wo.orderType) continue;
+      events.push({
+        id: `os-${wo.id}`,
+        kind: 'os',
+        workOrderId: wo.id,
+        code: wo.code,
+        title: wo.description,
+        date: scheduledAt.slice(0, 10),
+        scheduledAt,
+        assetId: wo.assetId,
+        assetTag: asset.tag,
+        assetName: asset.name,
+        unitId: asset.unitId ?? null,
+        type: wo.orderType,
+        status: wo.status,
+        priority: wo.priority,
+        responsibleId: wo.responsibleId,
+        responsibleName: responsibleNameOf(db, wo),
+      });
+    }
+    const openPlanIds = new Set(orders
+      .filter((w) => w.status !== 'concluida')
+      .flatMap((w) => w.sourcePlanIds ?? []));
+    for (const plan of db.preventivePlans) {
+      if (plan.deletedAt || !plan.active || plan.companyId !== company.id) continue;
+      if (openPlanIds.has(plan.id)) continue; // ja virou OS aberta
+      const asset = assetById.get(plan.assetId);
+      if (!asset) continue;
+      const scheduledAt = plan.nextExecutionAt;
+      if (!inRange(scheduledAt)) continue;
+      if (typeFilter && typeFilter !== 'preventiva' && typeFilter !== plan.routeType) continue;
+      const respUser = db.users.find((u) => u.id === plan.responsibleId && u.companyId === company.id);
+      const respTech = db.technicians.find((t) => t.id === plan.responsibleId && t.companyId === company.id);
+      events.push({
+        id: `prev-${plan.id}`,
+        kind: 'preventiva',
+        planId: plan.id,
+        code: plan.code,
+        title: plan.title,
+        date: scheduledAt.slice(0, 10),
+        scheduledAt,
+        assetId: plan.assetId,
+        assetTag: asset.tag,
+        assetName: asset.name,
+        unitId: asset.unitId ?? null,
+        type: plan.routeType,
+        status: new Date(scheduledAt).getTime() < Date.now() ? 'atrasada' : 'programada',
+        priority: 'media',
+        responsibleId: plan.responsibleId,
+        responsibleName: respUser?.name || respTech?.name || 'Não atribuído',
+      });
+    }
+    events.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+    res.json({
+      events,
+      units: db.companyUnits.filter((u) => !u.deletedAt && u.companyId === company.id
+        && (!restrictedUnitIds || restrictedUnitIds.has(u.id))),
+      assets,
+    });
+  });
+
+  // --- Detalhe e execucao da OS (somente mecanico; dono auditado) -----------
+  function tenantWorkOrder(req: AuthedRequest, res: express.Response) {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return null;
+    const wo = db.workOrders.find((w) =>
+      w.id === Number(req.params.id) && !w.deletedAt && w.companyId === company.id);
+    if (!wo) {
+      res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
+      return null;
+    }
+    return { db, company, wo };
+  }
+
+  router.get('/work-orders/:id/detail', (req: AuthedRequest, res) => {
+    const ctx = tenantWorkOrder(req, res);
+    if (!ctx) return;
+    const { db, company, wo } = ctx;
+    res.json({
+      workOrder: enrichWorkOrder(db, wo),
+      parts: getActiveParts(db, company.id).map((part) => ({
+        id: part.id, code: part.code, description: part.description, unit: part.unit,
+        balance: part.balance, unitCost: part.unitCost, minStock: part.minStock,
+        warrantyUntil: part.warrantyUntil ?? null,
+      })),
+      instruments: db.instruments.filter((i) => !i.deletedAt && i.companyId === company.id),
+      technicians: db.technicians.filter((t) => !t.deletedAt && t.active && t.companyId === company.id),
+      features: featuresOf(db, req.auth!.user),
+      failureCodes: FAILURE_CODES,
+    });
+  });
+
+  router.post('/work-orders/:id/execution', (req: AuthedRequest, res) => {
+    const ctx = tenantWorkOrder(req, res);
+    if (!ctx) return;
+    const { db, company, wo } = ctx;
+    const { user, profile } = req.auth!;
+    const owner = isOwnerReq(req);
+    const body = req.body as {
+      action?: string; reason?: string; confirmAssume?: boolean; instrumentId?: number | null;
+      safetyPermit?: { critical?: boolean; loto?: boolean; epi?: boolean; areaIsolated?: boolean };
+    };
+    const action = body.action;
+    if (!['start', 'pause', 'resume', 'finish'].includes(action ?? '')) {
+      res.status(400).json({ error: 'Ação de execução inválida.' });
+      return;
+    }
+    if (!owner && (profile.slug !== 'tecnico' || !userHasFeature(db, user, 'executar_servico'))) {
+      res.status(403).json({ error: 'Somente o mecânico (técnico) inicia, pausa e finaliza o serviço.' });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+
+    if (action === 'start') {
+      if (['concluida', 'cancelada', 'aguardando_parecer'].includes(wo.status)) {
+        res.status(400).json({ error: 'Esta OS não pode ser iniciada no status atual.' });
+        return;
+      }
+      if (wo.executionStartedAt && !wo.executionFinishedAt) {
+        res.status(400).json({ error: 'Execução já iniciada. Use pausar/retomar.' });
+        return;
+      }
+      const critical = wo.priority === 'emergencial'
+        || wo.orderType === 'corretiva_emergencial'
+        || body.safetyPermit?.critical === true
+        || wo.safetyPermit?.critical === true;
+      if (critical && !(body.safetyPermit?.loto && body.safetyPermit?.epi && body.safetyPermit?.areaIsolated)) {
+        res.status(400).json({
+          error: 'OS crítica/emergencial exige permissão de segurança completa (LOTO, EPI e área isolada).',
+        });
+        return;
+      }
+      const instrumentId = body.instrumentId ?? wo.instrumentId ?? null;
+      if (instrumentId != null) {
+        const instrument = db.instruments.find((i) =>
+          i.id === Number(instrumentId) && !i.deletedAt && i.companyId === company.id);
+        if (!instrument) {
+          res.status(400).json({ error: 'Instrumento não encontrado nesta empresa.' });
+          return;
+        }
+        if (!instrument.active || instrument.calibrationDueAt.slice(0, 10) < dateOnlyInSaoPaulo()) {
+          res.status(400).json({
+            error: `Instrumento ${instrument.code} com calibração vencida. Troque o instrumento para iniciar.`,
+          });
+          return;
+        }
+        wo.instrumentId = instrument.id;
+      }
+      if (!owner && wo.responsibleId != null && !isResponsibleFor(db, user, wo)) {
+        if (body.confirmAssume !== true) {
+          res.status(409).json({
+            error: 'Esta OS está atribuída a outro responsável. Confirme para assumir o serviço.',
+            needsConfirmAssume: true,
+          });
+          return;
+        }
+        const tech = technicianOfUser(db, user, company.id);
+        wo.responsibleId = tech?.id ?? user.id;
+      }
+      wo.executionStartedAt = nowIso;
+      wo.executionFinishedAt = null;
+      wo.executionPauses = [];
+      wo.executedByUserId = user.id;
+      wo.executedByName = user.name;
+      wo.status = 'em_execucao';
+      if (body.safetyPermit) {
+        wo.safetyPermit = {
+          critical,
+          loto: Boolean(body.safetyPermit.loto),
+          epi: Boolean(body.safetyPermit.epi),
+          areaIsolated: Boolean(body.safetyPermit.areaIsolated),
+          confirmedByUserId: user.id,
+          confirmedByName: user.name,
+          confirmedAt: nowIso,
+        };
+      }
+      const asset = db.assets.find((a) => a.id === wo.assetId && a.companyId === company.id);
+      if (asset && asset.status === 'operando') asset.status = 'em_manutencao';
+      auditAs(req, 'work_orders', wo.id, 'status', `Execução da ${wo.code} iniciada por ${user.name}`);
+    } else {
+      // pause/resume/finish: somente quem esta executando (ou dono auditado)
+      if (!canActOnExecution(db, req, wo, 'executar_servico')) {
+        res.status(403).json({ error: 'Somente o mecânico que está executando pode pausar, retomar ou finalizar.' });
+        return;
+      }
+      if (action === 'pause') {
+        if (wo.status !== 'em_execucao' || !wo.executionStartedAt || wo.executionFinishedAt) {
+          res.status(400).json({ error: 'A OS não está em execução para pausar.' });
+          return;
+        }
+        if (!body.reason?.trim()) {
+          res.status(400).json({ error: 'Informe o motivo da pausa.' });
+          return;
+        }
+        wo.executionPauses = wo.executionPauses ?? [];
+        wo.executionPauses.push({
+          pausedAt: nowIso, resumedAt: null, reason: body.reason.trim(),
+          byUserId: user.id, byName: user.name,
+        });
+        wo.status = 'pausada';
+        auditAs(req, 'work_orders', wo.id, 'status',
+          `Execução da ${wo.code} pausada por ${user.name}: ${body.reason.trim()}`);
+      } else if (action === 'resume') {
+        if (wo.status !== 'pausada') {
+          res.status(400).json({ error: 'A OS não está pausada para retomar.' });
+          return;
+        }
+        const open = [...(wo.executionPauses ?? [])].reverse().find((pause) => !pause.resumedAt);
+        if (open) open.resumedAt = nowIso;
+        wo.status = 'em_execucao';
+        auditAs(req, 'work_orders', wo.id, 'status', `Execução da ${wo.code} retomada por ${user.name}`);
+      } else {
+        // finish
+        if (!wo.executionStartedAt || wo.executionFinishedAt
+          || !['em_execucao', 'pausada'].includes(wo.status)) {
+          res.status(400).json({ error: 'A OS não está em execução para finalizar.' });
+          return;
+        }
+        const checklist = db.workOrderChecklistItems.filter((c) => c.workOrderId === wo.id);
+        if (checklist.length > 0 && checklist.some((c) => !c.checked)) {
+          res.status(400).json({ error: 'Marque 100% do checklist antes de finalizar o serviço.' });
+          return;
+        }
+        const open = [...(wo.executionPauses ?? [])].reverse().find((pause) => !pause.resumedAt);
+        if (open) open.resumedAt = nowIso;
+        wo.executionFinishedAt = nowIso;
+        wo.status = 'aguardando_parecer';
+        // Apontamento do cronometro (custo de mao de obra), uma unica vez.
+        const tech = technicianOfUser(db, user, company.id)
+          ?? db.technicians.find((t) => t.id === wo.responsibleId && t.companyId === company.id);
+        if (tech && !db.workOrderLaborLogs.some((l) => l.workOrderId === wo.id
+          && l.startedAt === wo.executionStartedAt)) {
+          const hours = executionHours(wo);
+          db.workOrderLaborLogs.push({
+            id: nextId(db.workOrderLaborLogs),
+            companyId: company.id,
+            workOrderId: wo.id,
+            technicianId: tech.id,
+            startedAt: wo.executionStartedAt,
+            endedAt: nowIso,
+            hours,
+            calculatedCost: round2(hours * tech.hourlyCost),
+          });
+        }
+        recalculateOrder(db, wo);
+        wo.actualHours = executionHours(wo);
+        auditAs(req, 'work_orders', wo.id, 'status',
+          `Serviço da ${wo.code} finalizado por ${user.name} (${wo.actualHours}h líquidas); aguardando parecer`);
+      }
+    }
+    saveDb();
+    res.json({ workOrder: enrichWorkOrder(db, wo), executionHours: executionHours(wo) });
+  });
+
+  router.post('/work-orders/:id/photos', (req: AuthedRequest, res) => {
+    const ctx = tenantWorkOrder(req, res);
+    if (!ctx) return;
+    const { db, wo } = ctx;
+    const { user } = req.auth!;
+    if (['concluida', 'cancelada'].includes(wo.status)) {
+      res.status(400).json({ error: 'Não é possível anexar foto em OS concluída/cancelada.' });
+      return;
+    }
+    const allowed = isOwnerReq(req)
+      || canActOnExecution(db, req, wo, 'executar_servico')
+      || (req.auth!.profile.slug === 'tecnico' && wo.executedByUserId == null
+        && isResponsibleFor(db, user, wo));
+    if (!allowed) {
+      res.status(403).json({ error: 'Somente o mecânico responsável/executando anexa fotos da OS.' });
+      return;
+    }
+    const body = req.body as { kind?: string; dataUrl?: string };
+    if (!['defeito', 'servico_pronto', 'evidencia'].includes(body.kind ?? '')) {
+      res.status(400).json({ error: 'Tipo de foto inválido.' });
+      return;
+    }
+    if (!validImageDataUrl(body.dataUrl)) {
+      res.status(400).json({ error: 'Foto inválida: envie imagem (data:image) de até ~1,1 MB.' });
+      return;
+    }
+    wo.photos = wo.photos ?? [];
+    if (wo.photos.length >= 12) {
+      res.status(400).json({ error: 'Limite de 12 fotos por OS atingido.' });
+      return;
+    }
+    const photo = {
+      id: crypto.randomUUID(),
+      kind: body.kind as 'defeito' | 'servico_pronto' | 'evidencia',
+      dataUrl: body.dataUrl,
+      byUserId: user.id,
+      byName: user.name,
+      createdAt: new Date().toISOString(),
+    };
+    wo.photos.push(photo);
+    auditAs(req, 'work_orders', wo.id, 'update', `Foto (${photo.kind}) anexada à ${wo.code} por ${user.name}`);
+    saveDb();
+    res.status(201).json({ photo, photos: wo.photos });
+  });
+
+  router.post('/work-orders/:id/report', (req: AuthedRequest, res) => {
+    const ctx = tenantWorkOrder(req, res);
+    if (!ctx) return;
+    const { db, company, wo } = ctx;
+    const { user } = req.auth!;
+    if (!canActOnExecution(db, req, wo, 'parecer_tecnico')) {
+      res.status(403).json({ error: 'Somente o mecânico que executou o serviço dá o parecer técnico.' });
+      return;
+    }
+    if (!wo.executionFinishedAt || wo.status === 'concluida') {
+      res.status(400).json({ error: 'Finalize o serviço antes de dar o parecer técnico.' });
+      return;
+    }
+    const body = req.body as {
+      technicalReport?: string; failureCode?: string; fiveWhys?: string[];
+      signature?: { receiverName?: string; dataUrl?: string };
+      photos?: Array<{ kind?: string; dataUrl?: string }>;
+      noPartsUsedConfirmed?: boolean;
+      downtimeStartedAt?: string; downtimeEndedAt?: string; downtimeImpact?: string;
+      downtimeHours?: number;
+    };
+    if (!body.technicalReport?.trim()) {
+      res.status(400).json({ error: 'O parecer técnico é obrigatório.' });
+      return;
+    }
+    if (!body.signature?.receiverName?.trim() || !validImageDataUrl(body.signature?.dataUrl)) {
+      res.status(400).json({ error: 'Assinatura de quem recebeu o serviço é obrigatória (nome e imagem da assinatura).' });
+      return;
+    }
+    if (body.failureCode && !(FAILURE_CODES as readonly string[]).includes(body.failureCode)) {
+      res.status(400).json({ error: 'Código de falha inválido.' });
+      return;
+    }
+    const netParts = db.stockMovements
+      .filter((m) => m.workOrderId === wo.id)
+      .reduce((sum, m) => (m.movementType === 'saida_os' ? sum + m.quantity
+        : m.movementType === 'devolucao' ? sum - m.quantity : sum), 0);
+    const noParts = body.noPartsUsedConfirmed === true || Boolean(wo.noPartsUsedConfirmed);
+    if (netParts <= 0 && !noParts) {
+      res.status(400).json({
+        error: 'Registre as peças utilizadas ou confirme que nenhum material foi consumido.',
+      });
+      return;
+    }
+    if (body.photos !== undefined) {
+      if (!Array.isArray(body.photos)) {
+        res.status(400).json({ error: 'Fotos inválidas.' });
+        return;
+      }
+      for (const photo of body.photos) {
+        if (!['defeito', 'servico_pronto', 'evidencia'].includes(photo.kind ?? '')
+          || !validImageDataUrl(photo.dataUrl)) {
+          res.status(400).json({ error: 'Foto inválida: envie imagem (data:image) de até ~1,1 MB.' });
+          return;
+        }
+      }
+    }
+    let downtimeHours = wo.downtimeHours;
+    if (body.downtimeStartedAt || body.downtimeEndedAt) {
+      const start = body.downtimeStartedAt ? new Date(body.downtimeStartedAt).getTime() : NaN;
+      const end = body.downtimeEndedAt ? new Date(body.downtimeEndedAt).getTime() : NaN;
+      if (Number.isNaN(start) || Number.isNaN(end) || end < start) {
+        res.status(400).json({ error: 'Período de parada inválido.' });
+        return;
+      }
+      downtimeHours = round2((end - start) / 3600000);
+      wo.downtimeStartedAt = new Date(start).toISOString();
+      wo.downtimeEndedAt = new Date(end).toISOString();
+    } else if (body.downtimeHours !== undefined) {
+      downtimeHours = Math.max(0, Number(body.downtimeHours) || 0);
+    }
+
+    const nowIso = new Date().toISOString();
+    wo.technicalReport = body.technicalReport.trim();
+    wo.reportByUserId = user.id;
+    wo.reportByName = user.name;
+    wo.failureCode = body.failureCode || wo.failureCode;
+    wo.fiveWhys = Array.isArray(body.fiveWhys)
+      ? body.fiveWhys.slice(0, 5).map((w) => String(w).slice(0, 500))
+      : wo.fiveWhys;
+    wo.downtimeImpact = body.downtimeImpact?.slice(0, 200) || wo.downtimeImpact;
+    wo.downtimeHours = downtimeHours;
+    wo.noPartsUsedConfirmed = noParts;
+    wo.actionTaken = wo.technicalReport;
+    const lastWhy = [...(wo.fiveWhys ?? [])].reverse().find((w) => w.trim());
+    wo.rootCause = lastWhy || wo.failureCode || wo.rootCause;
+    wo.signature = {
+      receiverName: body.signature.receiverName.trim(),
+      dataUrl: body.signature.dataUrl,
+      signedAt: nowIso,
+      recordedByUserId: user.id,
+      recordedByName: user.name,
+    };
+    if (body.photos?.length) {
+      wo.photos = wo.photos ?? [];
+      for (const photo of body.photos.slice(0, Math.max(0, 12 - wo.photos.length))) {
+        wo.photos.push({
+          id: crypto.randomUUID(),
+          kind: photo.kind as 'defeito' | 'servico_pronto' | 'evidencia',
+          dataUrl: photo.dataUrl as string,
+          byUserId: user.id,
+          byName: user.name,
+          createdAt: nowIso,
+        });
+      }
+    }
+    wo.status = 'concluida';
+    wo.completedAt = nowIso;
+    recalculateOrder(db, wo);
+    wo.actualHours = executionHours(wo);
+
+    const asset = db.assets.find((a) => a.id === wo.assetId && a.companyId === company.id);
+    if (asset && (asset.status === 'em_manutencao' || asset.status === 'parado')) {
+      const otherBlocking = db.workOrders.some((other) =>
+        !other.deletedAt && other.id !== wo.id && other.assetId === asset.id
+        && other.companyId === company.id
+        && ['em_execucao', 'pausada', 'aguardando_peca', 'aguardando_parecer'].includes(other.status));
+      if (!otherBlocking) asset.status = 'operando';
+    }
+    // Preventiva vinculada: reagenda por tempo e por horimetro.
+    for (const planId of wo.sourcePlanIds ?? []) {
+      const plan = db.preventivePlans.find((planItem) =>
+        planItem.id === planId && !planItem.deletedAt && planItem.companyId === company.id);
+      if (!plan) continue;
+      const completionDate = nowIso.slice(0, 10);
+      plan.lastExecutionAt = completionDate;
+      plan.nextExecutionAt = computeRescheduledDate(plan, completionDate);
+      if (plan.hourMeterInterval && asset) {
+        plan.lastHourMeter = asset.hourMeter ?? asset.operatingHours ?? null;
+        plan.nextHourMeter = plan.lastHourMeter != null
+          ? plan.lastHourMeter + plan.hourMeterInterval
+          : null;
+      }
+    }
+    notifyInternal(db, {
+      companyId: company.id,
+      type: 'os_atribuida',
+      title: `OS concluída · ${wo.code}`,
+      message: `${user.name} concluiu a ${wo.code} com parecer técnico e assinatura de ${wo.signature.receiverName}.`,
+      targetEntityId: wo.id,
+      assetId: wo.assetId,
+      targetRoles: ['admin', 'gestor', 'pcm', 'supervisor'],
+    });
+    auditAs(req, 'work_orders', wo.id, 'status',
+      `Parecer técnico da ${wo.code} registrado e OS concluída por ${user.name}`);
+    saveDb();
+    res.json({ workOrder: enrichWorkOrder(db, wo) });
+  });
+
+  // --- Reagendamento (autor sempre o logado) ---------------------------------
+  router.post('/work-orders/:id/reschedule', requireFeature('reagendar'), (req: AuthedRequest, res) => {
+    const ctx = tenantWorkOrder(req, res);
+    if (!ctx) return;
+    const { db, company, wo } = ctx;
+    const { user, profile } = req.auth!;
+    const body = req.body as { newDate?: string; reason?: string; responsibleId?: number | null };
+    if (!body.reason?.trim()) {
+      res.status(400).json({ error: 'Informe o motivo do reagendamento.' });
+      return;
+    }
+    const newTime = body.newDate ? new Date(body.newDate).getTime() : NaN;
+    if (Number.isNaN(newTime)) {
+      res.status(400).json({ error: 'Informe uma nova data válida.' });
+      return;
+    }
+    if (['em_execucao', 'pausada', 'aguardando_parecer', 'concluida', 'cancelada'].includes(wo.status)) {
+      res.status(400).json({ error: 'OS em execução ou concluída não pode ser reagendada.' });
+      return;
+    }
+    let newResponsibleId = wo.responsibleId;
+    if (body.responsibleId !== undefined) {
+      if (body.responsibleId === null) {
+        newResponsibleId = null;
+      } else {
+        const exists = db.technicians.some((t) =>
+          t.id === Number(body.responsibleId) && !t.deletedAt && t.companyId === company.id)
+          || db.users.some((u) =>
+            u.id === Number(body.responsibleId) && !u.deletedAt && u.companyId === company.id);
+        if (!exists) {
+          res.status(400).json({ error: 'Responsável não encontrado nesta empresa.' });
+          return;
+        }
+        newResponsibleId = Number(body.responsibleId);
+      }
+    }
+    const previousDate = wo.scheduledAt || wo.dueDate;
+    const newDateIso = new Date(newTime).toISOString();
+    wo.rescheduleHistory = wo.rescheduleHistory ?? [];
+    wo.rescheduleHistory.push({
+      changedAt: new Date().toISOString(),
+      changedByUserId: user.id,
+      changedByName: user.name,
+      changedByProfile: profile.slug,
+      previousDate,
+      newDate: newDateIso,
+      reason: body.reason.trim(),
+      previousResponsibleId: wo.responsibleId,
+      newResponsibleId,
+      ...(isOwnerReq(req) ? { viaOwnerAccess: true } : {}),
+    });
+    wo.scheduledAt = newDateIso;
+    wo.dueDate = newDateIso;
+    wo.responsibleId = newResponsibleId;
+    wo.status = 'programada';
+    const respTech = db.technicians.find((t) => t.id === newResponsibleId && t.companyId === company.id);
+    const respUserId = respTech?.userId
+      ?? (db.users.some((u) => u.id === newResponsibleId && u.companyId === company.id)
+        ? newResponsibleId
+        : null);
+    notifyInternal(db, {
+      companyId: company.id,
+      type: 'os_atribuida',
+      title: `OS reagendada · ${wo.code}`,
+      message: `${user.name} reagendou a ${wo.code} para ${newDateIso.slice(0, 10)}. Motivo: ${body.reason.trim()}`,
+      targetEntityId: wo.id,
+      assetId: wo.assetId,
+      targetUserIds: respUserId ? [respUserId] : [],
+      targetRoles: ['admin', 'gestor', 'pcm'],
+    });
+    auditAs(req, 'work_orders', wo.id, 'update',
+      `${wo.code} reagendada por ${user.name} para ${newDateIso.slice(0, 10)}: ${body.reason.trim()}`);
+    saveDb();
+    res.json({ workOrder: enrichWorkOrder(db, wo), rescheduleHistory: wo.rescheduleHistory });
+  });
+
+  router.get('/work-orders/:id/reschedule-history', (req: AuthedRequest, res) => {
+    const ctx = tenantWorkOrder(req, res);
+    if (!ctx) return;
+    const history = ctx.wo.rescheduleHistory ?? [];
+    res.json({ history, rescheduleHistory: history });
+  });
+
+  // --- Recuperacao de acesso pelo dono ---------------------------------------
+  router.post('/owner/companies/:id/recovery', requireSuperAdmin, (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = db.companies.find((c) => c.id === Number(req.params.id) && !c.deletedAt);
+    if (!company) {
+      res.status(404).json({ error: 'Empresa cliente não encontrada.' });
+      return;
+    }
+    const action = (req.body as { action?: string })?.action;
+    if (!['temporary-password', 'reactivate-main', 'unlock-company', 'restore-permissions']
+      .includes(action ?? '')) {
+      res.status(400).json({ error: 'Ação de recuperação inválida.' });
+      return;
+    }
+    const adminProfile = db.profiles.find((profile) => profile.slug === 'admin');
+    const main = db.users
+      .filter((u) => u.companyId === company.id && u.profileId === adminProfile?.id && !u.isSuperAdmin)
+      .sort((a, b) => a.id - b.id)[0];
+    if (!main && action !== 'unlock-company') {
+      res.status(404).json({ error: 'Conta principal (administrador) não encontrada nesta empresa.' });
+      return;
+    }
+    const owner = req.auth!.user;
+    const auditRecovery = (summary: string) => appendAudit(
+      owner, 'companies', company.id, 'update',
+      `${summary} (via acesso do dono do sistema)`, null,
+      { companyId: company.id, action }, company.id, true);
+
+    if (action === 'temporary-password') {
+      // Senha forte gerada, guardada so como hash e retornada uma unica vez.
+      const temporaryPassword = `Disp-${crypto.randomBytes(6).toString('base64url')}-${crypto.randomInt(1000, 9999)}`;
+      main!.passwordHash = hashPassword(temporaryPassword);
+      main!.mustChangePassword = true;
+      main!.temporaryPasswordExpiresAt = new Date(Date.now() + 24 * 3600000).toISOString();
+      main!.deletedAt = null;
+      auditRecovery(`Senha temporária de recuperação gerada para ${main!.email} (${company.name})`);
+      saveDb();
+      res.json({
+        ok: true,
+        action,
+        temporaryPassword,
+        expiresAt: main!.temporaryPasswordExpiresAt,
+        mustChangePassword: true,
+        user: sanitizeUser(main!, adminProfile),
+        company: sanitizeCompanyForClient(company, db),
+      });
+      return;
+    }
+    if (action === 'reactivate-main') {
+      main!.active = true;
+      main!.deletedAt = null;
+      auditRecovery(`Conta principal ${main!.email} reativada (${company.name})`);
+    } else if (action === 'unlock-company') {
+      company.status = 'ativa';
+      company.active = true;
+      company.paymentStatus = 'em_dia';
+      // Faturas vencidas ganham 7 dias para nao re-bloquear no proximo login.
+      const graceDue = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+      for (const invoice of db.invoices) {
+        if (invoice.companyId === company.id && !invoice.deletedAt
+          && invoice.status !== 'paga' && invoice.status !== 'cancelada'
+          && invoice.dueDate.slice(0, 10) < dateOnlyInSaoPaulo()) {
+          invoice.dueDate = graceDue;
+          invoice.status = invoice.paidAmount > 0 ? 'parcial' : 'pendente';
+          invoice.notes = `${invoice.notes} Desbloqueio pelo dono: vencimento prorrogado para ${graceDue}.`.trim();
+        }
+      }
+      auditRecovery(`Empresa ${company.name} desbloqueada pelo dono`);
+    } else {
+      main!.featurePermissions = {};
+      main!.unitIds = [];
+      auditRecovery(`Permissões da conta principal ${main!.email} restauradas à base (${company.name})`);
+    }
+    saveDb();
+    res.json({
+      ok: true,
+      action,
+      user: main ? sanitizeUser(main, adminProfile) : null,
+      company: sanitizeCompanyForClient(company, db),
+    });
+  });
+
+  // --- Cadastros isolados: unidades, instrumentos, contratos, chamados ------
+  function catalogWriteGuard(req: AuthedRequest, res: express.Response): Company | null {
+    const company = requireTenant(req, res);
+    if (!company) return null;
+    if (!canWriteCatalog(req)) {
+      res.status(403).json({ error: 'Sem permissão para alterar este cadastro.' });
+      return null;
+    }
+    return company;
+  }
+
+  router.get('/company/units', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return;
+    res.json({ units: db.companyUnits.filter((u) => !u.deletedAt && u.companyId === company.id) });
+  });
+  router.post('/company/units', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = catalogWriteGuard(req, res);
+    if (!company) return;
+    const body = req.body as { code?: string; name?: string; city?: string };
+    if (!body.code?.trim() || !body.name?.trim()) {
+      res.status(400).json({ error: 'Código e nome da unidade são obrigatórios.' });
+      return;
+    }
+    const code = body.code.trim().toUpperCase();
+    if (db.companyUnits.some((u) => !u.deletedAt && u.companyId === company.id && u.code === code)) {
+      res.status(400).json({ error: `Já existe unidade com o código ${code}.` });
+      return;
+    }
+    const unit = {
+      id: nextId(db.companyUnits), companyId: company.id, code,
+      name: body.name.trim(), city: body.city?.trim() || '', active: true, deletedAt: null,
+    };
+    db.companyUnits.push(unit);
+    auditAs(req, 'company_units', unit.id, 'create', `Unidade ${code} criada por ${req.auth!.user.name}`);
+    saveDb();
+    res.status(201).json({ unit });
+  });
+  router.put('/company/units/:id', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = catalogWriteGuard(req, res);
+    if (!company) return;
+    const unit = db.companyUnits.find((u) =>
+      u.id === Number(req.params.id) && !u.deletedAt && u.companyId === company.id);
+    if (!unit) { res.status(404).json({ error: 'Unidade não encontrada.' }); return; }
+    const body = req.body as { code?: string; name?: string; city?: string; active?: boolean };
+    if (body.code !== undefined) unit.code = body.code.trim().toUpperCase();
+    if (body.name !== undefined) unit.name = body.name.trim();
+    if (body.city !== undefined) unit.city = body.city.trim();
+    if (body.active !== undefined) unit.active = Boolean(body.active);
+    auditAs(req, 'company_units', unit.id, 'update', `Unidade ${unit.code} atualizada por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({ unit });
+  });
+  router.delete('/company/units/:id', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = catalogWriteGuard(req, res);
+    if (!company) return;
+    const unit = db.companyUnits.find((u) =>
+      u.id === Number(req.params.id) && !u.deletedAt && u.companyId === company.id);
+    if (!unit) { res.status(404).json({ error: 'Unidade não encontrada.' }); return; }
+    unit.deletedAt = new Date().toISOString();
+    unit.active = false;
+    auditAs(req, 'company_units', unit.id, 'delete', `Unidade ${unit.code} excluída por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({ ok: true });
+  });
+
+  router.get('/instruments', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return;
+    res.json({ instruments: db.instruments.filter((i) => !i.deletedAt && i.companyId === company.id) });
+  });
+  router.post('/instruments', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = catalogWriteGuard(req, res);
+    if (!company) return;
+    const body = req.body as {
+      code?: string; name?: string; calibrationDueAt?: string; lastCalibrationAt?: string;
+    };
+    if (!body.code?.trim() || !body.name?.trim() || !body.calibrationDueAt) {
+      res.status(400).json({ error: 'Código, nome e vencimento da calibração são obrigatórios.' });
+      return;
+    }
+    const code = body.code.trim().toUpperCase();
+    if (db.instruments.some((i) => !i.deletedAt && i.companyId === company.id && i.code === code)) {
+      res.status(400).json({ error: `Já existe instrumento com o código ${code}.` });
+      return;
+    }
+    const instrument = {
+      id: nextId(db.instruments), companyId: company.id, code, name: body.name.trim(),
+      calibrationDueAt: body.calibrationDueAt.slice(0, 10),
+      lastCalibrationAt: body.lastCalibrationAt?.slice(0, 10) ?? null,
+      active: true, deletedAt: null,
+    };
+    db.instruments.push(instrument);
+    auditAs(req, 'instruments', instrument.id, 'create',
+      `Instrumento ${code} criado por ${req.auth!.user.name}`);
+    saveDb();
+    res.status(201).json({ instrument });
+  });
+  router.put('/instruments/:id', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = catalogWriteGuard(req, res);
+    if (!company) return;
+    const instrument = db.instruments.find((i) =>
+      i.id === Number(req.params.id) && !i.deletedAt && i.companyId === company.id);
+    if (!instrument) { res.status(404).json({ error: 'Instrumento não encontrado.' }); return; }
+    const body = req.body as {
+      code?: string; name?: string; calibrationDueAt?: string;
+      lastCalibrationAt?: string | null; active?: boolean;
+    };
+    if (body.code !== undefined) instrument.code = body.code.trim().toUpperCase();
+    if (body.name !== undefined) instrument.name = body.name.trim();
+    if (body.calibrationDueAt !== undefined) instrument.calibrationDueAt = body.calibrationDueAt.slice(0, 10);
+    if (body.lastCalibrationAt !== undefined) {
+      instrument.lastCalibrationAt = body.lastCalibrationAt?.slice(0, 10) ?? null;
+    }
+    if (body.active !== undefined) instrument.active = Boolean(body.active);
+    auditAs(req, 'instruments', instrument.id, 'update',
+      `Instrumento ${instrument.code} atualizado por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({ instrument });
+  });
+  router.delete('/instruments/:id', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = catalogWriteGuard(req, res);
+    if (!company) return;
+    const instrument = db.instruments.find((i) =>
+      i.id === Number(req.params.id) && !i.deletedAt && i.companyId === company.id);
+    if (!instrument) { res.status(404).json({ error: 'Instrumento não encontrado.' }); return; }
+    instrument.deletedAt = new Date().toISOString();
+    instrument.active = false;
+    auditAs(req, 'instruments', instrument.id, 'delete',
+      `Instrumento ${instrument.code} excluído por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({ ok: true });
+  });
+
+  router.get('/service-contracts', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return;
+    res.json({
+      contracts: db.serviceContracts.filter((c) => !c.deletedAt && c.companyId === company.id),
+      calls: db.externalCalls.filter((c) => !c.deletedAt && c.companyId === company.id),
+    });
+  });
+  router.post('/service-contracts', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = catalogWriteGuard(req, res);
+    if (!company) return;
+    const body = req.body as {
+      supplierId?: number | null; supplierName?: string; title?: string;
+      slaHours?: number; startsAt?: string; endsAt?: string;
+    };
+    const supplier = body.supplierId
+      ? db.suppliers.find((supplierItem) =>
+        supplierItem.id === Number(body.supplierId) && !supplierItem.deletedAt
+        && supplierItem.companyId === company.id)
+      : undefined;
+    if (body.supplierId && !supplier) {
+      res.status(400).json({ error: 'Fornecedor não encontrado nesta empresa.' });
+      return;
+    }
+    const supplierName = supplier?.name || body.supplierName?.trim() || '';
+    if (!supplierName || !body.title?.trim() || !(Number(body.slaHours) > 0)) {
+      res.status(400).json({ error: 'Fornecedor, título e SLA (horas) são obrigatórios.' });
+      return;
+    }
+    const contract = {
+      id: nextId(db.serviceContracts), companyId: company.id,
+      supplierId: supplier?.id ?? null, supplierName, title: body.title.trim(),
+      slaHours: Number(body.slaHours),
+      startsAt: body.startsAt?.slice(0, 10) || dateOnlyInSaoPaulo(),
+      endsAt: body.endsAt?.slice(0, 10) || dateOnlyInSaoPaulo(),
+      active: true, deletedAt: null,
+    };
+    db.serviceContracts.push(contract);
+    auditAs(req, 'service_contracts', contract.id, 'create',
+      `Contrato "${contract.title}" criado por ${req.auth!.user.name}`);
+    saveDb();
+    res.status(201).json({ contract });
+  });
+  router.put('/service-contracts/:id', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = catalogWriteGuard(req, res);
+    if (!company) return;
+    const contract = db.serviceContracts.find((c) =>
+      c.id === Number(req.params.id) && !c.deletedAt && c.companyId === company.id);
+    if (!contract) { res.status(404).json({ error: 'Contrato não encontrado.' }); return; }
+    const body = req.body as {
+      supplierName?: string; title?: string; slaHours?: number;
+      startsAt?: string; endsAt?: string; active?: boolean;
+    };
+    if (body.supplierName !== undefined) contract.supplierName = body.supplierName.trim();
+    if (body.title !== undefined) contract.title = body.title.trim();
+    if (body.slaHours !== undefined && Number(body.slaHours) > 0) contract.slaHours = Number(body.slaHours);
+    if (body.startsAt !== undefined) contract.startsAt = body.startsAt.slice(0, 10);
+    if (body.endsAt !== undefined) contract.endsAt = body.endsAt.slice(0, 10);
+    if (body.active !== undefined) contract.active = Boolean(body.active);
+    auditAs(req, 'service_contracts', contract.id, 'update',
+      `Contrato "${contract.title}" atualizado por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({ contract });
+  });
+  router.delete('/service-contracts/:id', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = catalogWriteGuard(req, res);
+    if (!company) return;
+    const contract = db.serviceContracts.find((c) =>
+      c.id === Number(req.params.id) && !c.deletedAt && c.companyId === company.id);
+    if (!contract) { res.status(404).json({ error: 'Contrato não encontrado.' }); return; }
+    contract.deletedAt = new Date().toISOString();
+    contract.active = false;
+    auditAs(req, 'service_contracts', contract.id, 'delete',
+      `Contrato "${contract.title}" excluído por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({ ok: true });
+  });
+  router.post('/service-contracts/:id/calls', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = catalogWriteGuard(req, res);
+    if (!company) return;
+    const contract = db.serviceContracts.find((c) =>
+      c.id === Number(req.params.id) && !c.deletedAt && c.companyId === company.id);
+    if (!contract) { res.status(404).json({ error: 'Contrato não encontrado.' }); return; }
+    const { title } = req.body as { title?: string };
+    if (!title?.trim()) {
+      res.status(400).json({ error: 'Informe o título do chamado externo.' });
+      return;
+    }
+    const openedAt = new Date();
+    const id = nextId(db.externalCalls);
+    const call = {
+      id, companyId: company.id, contractId: contract.id,
+      code: `CH-${String(id).padStart(4, '0')}`,
+      title: title.trim(),
+      status: 'aberto' as const,
+      openedAt: openedAt.toISOString(),
+      dueAt: new Date(openedAt.getTime() + contract.slaHours * 3600000).toISOString(),
+      completedAt: null,
+      createdByUserId: req.auth!.user.id,
+      createdByName: req.auth!.user.name,
+      deletedAt: null,
+    };
+    db.externalCalls.push(call);
+    auditAs(req, 'external_calls', id, 'create',
+      `Chamado externo ${call.code} aberto por ${req.auth!.user.name} (SLA ${contract.slaHours}h)`);
+    saveDb();
+    res.status(201).json({ call });
+  });
+  router.get('/external-calls', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return;
+    res.json({ calls: db.externalCalls.filter((c) => !c.deletedAt && c.companyId === company.id) });
+  });
+  router.patch('/external-calls/:id/status', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = catalogWriteGuard(req, res);
+    if (!company) return;
+    const call = db.externalCalls.find((c) =>
+      c.id === Number(req.params.id) && !c.deletedAt && c.companyId === company.id);
+    if (!call) { res.status(404).json({ error: 'Chamado externo não encontrado.' }); return; }
+    const { status } = req.body as { status?: string };
+    if (!['aberto', 'em_atendimento', 'concluido', 'cancelado'].includes(status ?? '')) {
+      res.status(400).json({ error: 'Status de chamado inválido.' });
+      return;
+    }
+    call.status = status as typeof call.status;
+    call.completedAt = status === 'concluido' ? new Date().toISOString() : null;
+    auditAs(req, 'external_calls', call.id, 'status',
+      `Chamado externo ${call.code} -> ${status} por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({ call });
+  });
+
+  // --- Horimetro e sensor simulado -------------------------------------------
+  function tenantAsset(req: AuthedRequest, res: express.Response) {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return null;
+    const asset = db.assets.find((a) =>
+      a.id === Number(req.params.id) && !a.deletedAt && a.companyId === company.id);
+    if (!asset) {
+      res.status(404).json({ error: 'Equipamento não encontrado.' });
+      return null;
+    }
+    const { user } = req.auth!;
+    if (!isOwnerReq(req)
+      && !userHasFeature(db, user, 'equipamentos')
+      && !userHasFeature(db, user, 'executar_servico')) {
+      res.status(403).json({ error: 'Sem permissão para registrar leitura deste equipamento.' });
+      return null;
+    }
+    return { db, company, asset };
+  }
+
+  router.patch('/assets/:id/hour-meter', (req: AuthedRequest, res) => {
+    const ctx = tenantAsset(req, res);
+    if (!ctx) return;
+    const { db, company, asset } = ctx;
+    const hourMeter = Number((req.body as { hourMeter?: number })?.hourMeter);
+    if (!Number.isFinite(hourMeter) || hourMeter < 0) {
+      res.status(400).json({ error: 'Leitura de horímetro inválida.' });
+      return;
+    }
+    const current = asset.hourMeter ?? asset.operatingHours ?? 0;
+    if (hourMeter < current && !isCompanyAdmin(req)) {
+      res.status(400).json({ error: 'Horímetro não pode retroceder. Peça a correção ao administrador.' });
+      return;
+    }
+    asset.hourMeter = hourMeter;
+    asset.operatingHours = hourMeter;
+    const overduePreventives = db.preventivePlans.filter((plan) =>
+      !plan.deletedAt && plan.active && plan.companyId === company.id && plan.assetId === asset.id
+      && plan.nextHourMeter != null && hourMeter >= plan.nextHourMeter);
+    auditAs(req, 'assets', asset.id, 'update',
+      `Horímetro de ${asset.tag} atualizado para ${hourMeter}h por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({ asset, overduePreventives, duePreventives: overduePreventives });
+  });
+
+  router.post('/assets/:id/sensor-simulation', (req: AuthedRequest, res) => {
+    const ctx = tenantAsset(req, res);
+    if (!ctx) return;
+    const { db, company, asset } = ctx;
+    const body = req.body as { vibrationMmS?: number; temperatureC?: number };
+    const vibrationMmS = Number(body.vibrationMmS);
+    const temperatureC = Number(body.temperatureC);
+    if (!Number.isFinite(vibrationMmS) || vibrationMmS < 0 || vibrationMmS > 100
+      || !Number.isFinite(temperatureC) || temperatureC < -50 || temperatureC > 300) {
+      res.status(400).json({ error: 'Leituras de vibração/temperatura inválidas.' });
+      return;
+    }
+    asset.sensorSimulation = {
+      vibrationMmS, temperatureC, updatedAt: new Date().toISOString(), simulated: true,
+    };
+    let workOrder: WorkOrder | null = null;
+    if (vibrationMmS >= 7.1 || temperatureC >= 90) {
+      const recent = db.workOrders.find((w) =>
+        !w.deletedAt && w.companyId === company.id && w.assetId === asset.id
+        && w.status !== 'concluida' && w.status !== 'cancelada'
+        && w.description.includes('Sensor simulado')
+        && Date.now() - new Date(w.openedAt).getTime() < 3600000);
+      if (recent) {
+        workOrder = recent;
+      } else {
+        const id = nextId(db.workOrders);
+        const nowIso = new Date().toISOString();
+        workOrder = {
+          id, companyId: company.id, code: `OS-${String(id).padStart(4, '0')}`,
+          assetId: asset.id, requestId: null, requesterId: req.auth!.user.id,
+          responsibleId: null, specialtyId: null,
+          orderType: 'corretiva_emergencial',
+          priority: vibrationMmS >= 11 || temperatureC >= 110 ? 'emergencial' : 'alta',
+          status: 'aberta',
+          description: `Sensor simulado acima do limite em ${asset.tag}: vibração ${vibrationMmS} mm/s, temperatura ${temperatureC} °C (leitura simulada, confirmar em campo)`,
+          teamName: 'Equipe Manutenção',
+          dueDate: new Date(Date.now() + 86400000).toISOString(),
+          scheduledAt: nowIso,
+          estimatedHours: 2, actualHours: 0, downtimeHours: 0,
+          symptom: `Vibração ${vibrationMmS} mm/s / ${temperatureC} °C (simulado)`,
+          failureMode: '', rootCause: '', actionTaken: '',
+          laborCost: 0, partsCost: 0, thirdPartyCost: 0, totalCost: 0,
+          openedAt: nowIso, completedAt: null, deletedAt: null,
+        };
+        db.workOrders.push(workOrder);
+        const baseCheckId = nextId(db.workOrderChecklistItems);
+        db.workOrderChecklistItems.push(
+          { id: baseCheckId, companyId: company.id, workOrderId: id, label: 'Bloqueio e etiquetagem LOTO executados', checked: false, evidencePhotoUrl: '', sortOrder: 1 },
+          { id: baseCheckId + 1, companyId: company.id, workOrderId: id, label: 'Confirmar leitura em campo e inspecionar causa', checked: false, evidencePhotoUrl: '', sortOrder: 2 },
+          { id: baseCheckId + 2, companyId: company.id, workOrderId: id, label: 'Teste funcional e liberação operacional', checked: false, evidencePhotoUrl: '', sortOrder: 3 },
+        );
+        notifyInternal(db, {
+          companyId: company.id, type: 'os_emergencial', severity: 'critical',
+          title: `Sensor simulado acima do limite · ${asset.tag}`,
+          message: `Vibração ${vibrationMmS} mm/s e temperatura ${temperatureC} °C (simulado). OS ${workOrder.code} criada.`,
+          targetEntityId: id, assetId: asset.id,
+          targetRoles: ['admin', 'gestor', 'pcm', 'supervisor', 'tecnico'],
+        });
+      }
+    }
+    auditAs(req, 'assets', asset.id, 'update',
+      `Sensor simulado de ${asset.tag}: ${vibrationMmS} mm/s, ${temperatureC} °C por ${req.auth!.user.name}`);
+    saveDb();
+    res.json({ asset, sensorSimulation: asset.sensorSimulation, workOrder });
+  });
+
+  // --- Relatorios, TV, auditoria, exportacao, importacao previa, integracoes
+  router.get('/reports/summary', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return;
+    const { user } = req.auth!;
+    if (!isOwnerReq(req)
+      && !userHasFeature(db, user, 'relatorios')
+      && !userHasFeature(db, user, 'indicadores')) {
+      res.status(403).json({ error: 'Sem permissão para relatórios/indicadores.' });
+      return;
+    }
+    const from = req.query.from ? String(req.query.from).slice(0, 10) : '0000-01-01';
+    const to = req.query.to ? String(req.query.to).slice(0, 10) : '9999-12-31';
+    const orders = getActiveOrders(db, company.id).filter((w) => w.status !== 'cancelada');
+    const inPeriod = orders.filter((w) => {
+      const ref = (w.completedAt || w.openedAt).slice(0, 10);
+      return ref >= from && ref <= to;
+    });
+    const completed = inPeriod.filter((w) => w.status === 'concluida');
+    const open = orders.filter((w) => w.status !== 'concluida');
+    const now = Date.now();
+    const overdue = open.filter((w) => new Date(w.scheduledAt || w.dueDate).getTime() < now);
+    const onTime = completed.filter((w) =>
+      w.completedAt && new Date(w.completedAt).getTime() <= new Date(w.dueDate).getTime());
+    const rescheduled = inPeriod.filter((w) => (w.rescheduleHistory ?? []).length > 0);
+
+    const costMap = new Map<number, { assetId: number; tag: string; name: string; totalCost: number; ordersCount: number }>();
+    for (const wo of inPeriod) {
+      const asset = db.assets.find((a) => a.id === wo.assetId && a.companyId === company.id);
+      const entry = costMap.get(wo.assetId) ?? {
+        assetId: wo.assetId, tag: asset?.tag || '—', name: asset?.name || '—',
+        totalCost: 0, ordersCount: 0,
+      };
+      entry.totalCost = round2(entry.totalCost + Number(wo.totalCost || 0));
+      entry.ordersCount += 1;
+      costMap.set(wo.assetId, entry);
+    }
+    const failureMap = new Map<string, number>();
+    for (const wo of inPeriod) {
+      const code = wo.failureCode || wo.failureMode || 'sem_codigo';
+      failureMap.set(code, (failureMap.get(code) ?? 0) + 1);
+    }
+    const assets = getActiveAssets(db, company.id).filter((a) => a.hierarchyLevel === 'maquina');
+    const operatingHours = assets.reduce((sum, a) => sum + Number(a.operatingHours || 0), 0);
+    const reliability = calculateReliabilityMetrics(
+      inPeriod,
+      db.preventivePlans.filter((plan) => !plan.deletedAt && plan.companyId === company.id),
+      Math.max(400, operatingHours * 0.08),
+      nowInSaoPaulo(),
+    );
+    const downtimeHours = round2(inPeriod.reduce((sum, w) => sum + Number(w.downtimeHours || 0), 0));
+    res.json({
+      from, to,
+      completed: completed.length,
+      open: open.length,
+      overdue: overdue.length,
+      adherence: {
+        onTime: onTime.length,
+        rescheduled: rescheduled.length,
+        overdue: overdue.length,
+        completedTotal: completed.length,
+        onTimePercent: completed.length ? round2((onTime.length / completed.length) * 100) : 100,
+      },
+      costByAsset: [...costMap.values()].sort((a, b) => b.totalCost - a.totalCost).slice(0, 10),
+      failuresByCode: [...failureMap.entries()]
+        .map(([code, count]) => ({ code, count }))
+        .sort((a, b) => b.count - a.count),
+      downtimeHours,
+      stops: inPeriod.filter((w) => Number(w.downtimeHours || 0) > 0).length,
+      mtbf: reliability.mtbf,
+      mttr: reliability.mttr,
+      availabilityPercent: reliability.availabilityPercent,
+      reliability,
+    });
+  });
+
+  router.get('/tv', requireFeature('painel_tv'), (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return;
+    const today = dateOnlyInSaoPaulo();
+    const orders = getActiveOrders(db, company.id)
+      .filter((w) => w.status !== 'cancelada' && w.status !== 'concluida');
+    const summarize = (wo: WorkOrder) => {
+      const asset = db.assets.find((a) => a.id === wo.assetId && a.companyId === company.id);
+      return {
+        id: wo.id, code: wo.code, title: wo.description,
+        assetTag: asset?.tag || '—', assetName: asset?.name || '—',
+        status: wo.status, priority: wo.priority, type: wo.orderType,
+        scheduledAt: wo.scheduledAt || wo.dueDate,
+        responsibleName: responsibleNameOf(db, wo),
+      };
+    };
+    const todayOrders = orders.filter((w) =>
+      dateOnlyInSaoPaulo(new Date(w.scheduledAt || w.dueDate)) === today);
+    const overdueOrders = orders.filter((w) =>
+      new Date(w.scheduledAt || w.dueDate).getTime() < Date.now()
+      && dateOnlyInSaoPaulo(new Date(w.scheduledAt || w.dueDate)) < today);
+    res.json({
+      today: todayOrders.map(summarize),
+      overdue: overdueOrders.map(summarize),
+      stoppedAssets: getActiveAssets(db, company.id)
+        .filter((a) => a.status === 'parado' || a.status === 'em_manutencao')
+        .map((a) => ({
+          id: a.id, tag: a.tag, name: a.name, status: a.status, criticality: a.criticality,
+        })),
+      updatedAt: new Date().toISOString(),
+    });
+  });
+
+  router.get('/admin/audit', (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return;
+    if (!isCompanyAdmin(req)
+      || (!isOwnerReq(req) && !userHasFeature(db, req.auth!.user, 'auditoria'))) {
+      res.status(403).json({ error: 'Auditoria restrita ao administrador da empresa ou ao dono.' });
+      return;
+    }
+    res.json({
+      auditLogs: db.auditLogs.filter((log) => log.companyId === company.id).slice(0, 200),
+    });
+  });
+
+  router.get('/exports/:file', requireFeature('importar_exportar'), (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return;
+    const entity = String(req.params.file).replace(/\.csv$/i, '');
+    let csv: string;
+    if (entity === 'assets') {
+      csv = toCsv(
+        ['tag', 'nome', 'fabricante', 'modelo', 'localizacao', 'criticidade', 'status', 'horimetro'],
+        getActiveAssets(db, company.id).map((a) => [
+          a.tag, a.name, a.manufacturer, a.model, a.location, a.criticality, a.status,
+          a.hourMeter ?? a.operatingHours,
+        ]),
+      );
+    } else if (entity === 'work-orders') {
+      csv = toCsv(
+        ['codigo', 'equipamento', 'descricao', 'tipo', 'prioridade', 'status', 'responsavel', 'abertura', 'conclusao', 'custo_total'],
+        getActiveOrders(db, company.id).map((w) => [
+          w.code,
+          db.assets.find((a) => a.id === w.assetId && a.companyId === company.id)?.tag || '',
+          w.description, w.orderType, w.priority, w.status, responsibleNameOf(db, w),
+          w.openedAt, w.completedAt || '', w.totalCost,
+        ]),
+      );
+    } else if (entity === 'parts') {
+      csv = toCsv(
+        ['codigo', 'descricao', 'unidade', 'saldo', 'estoque_minimo', 'custo_unitario', 'localizacao'],
+        getActiveParts(db, company.id).map((part) => [
+          part.code, part.description, part.unit, part.balance, part.minStock,
+          part.unitCost, part.physicalLocation,
+        ]),
+      );
+    } else {
+      res.status(404).json({ error: 'Exportação não encontrada. Use assets, work-orders ou parts.' });
+      return;
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${entity}.csv"`);
+    res.send(csv);
+  });
+
+  router.post('/admin/import/preview', requireFeature('importar_exportar'), (req: AuthedRequest, res) => {
+    const db = getDb();
+    const company = requireTenant(req, res);
+    if (!company) return;
+    const { entity, csvContent } = req.body as { entity?: string; csvContent?: string };
+    if (!['assets', 'parts'].includes(entity ?? '') || !csvContent?.trim()) {
+      res.status(400).json({ error: 'Informe entity (assets|parts) e o conteúdo CSV.' });
+      return;
+    }
+    const lines = csvContent.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (lines.length < 2) {
+      res.status(400).json({ error: 'O CSV precisa conter cabeçalho e ao menos uma linha de dados.' });
+      return;
+    }
+    const sep = lines[0].includes(';') ? ';' : ',';
+    const headers = lines[0].split(sep).map((h) => h.trim().replace(/^"|"$/g, ''));
+    const rows: Array<{ line: number; data: Record<string, string>; errors: string[] }> = [];
+    const seen = new Set<string>();
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
+      const data: Record<string, string> = {};
+      headers.forEach((header, idx) => { data[header] = cols[idx] ?? ''; });
+      const errors: string[] = [];
+      const key = (cols[0] || '').toUpperCase();
+      if (!cols[0] || !cols[1]) errors.push('Código/TAG e nome/descrição são obrigatórios.');
+      if (key && seen.has(key)) errors.push(`Código/TAG ${key} repetido no arquivo.`);
+      if (key) seen.add(key);
+      if (entity === 'assets' && key && db.assets.some((a) =>
+        !a.deletedAt && a.companyId === company.id && a.tag.toUpperCase() === key)) {
+        errors.push(`TAG ${key} já cadastrada.`);
+      }
+      if (entity === 'parts' && key && db.parts.some((part) =>
+        !part.deletedAt && part.companyId === company.id && part.code.toUpperCase() === key)) {
+        errors.push(`Código ${key} já cadastrado.`);
+      }
+      rows.push({ line: i + 1, data, errors });
+    }
+    const errorRows = rows.filter((row) => row.errors.length > 0);
+    res.json({
+      entity,
+      headers,
+      rows: rows.slice(0, 200),
+      totalRows: rows.length,
+      validRows: rows.length - errorRows.length,
+      errorRows: errorRows.length,
+      errors: errorRows.flatMap((row) => row.errors.map((error) => `Linha ${row.line}: ${error}`)),
+    });
+  });
+
+  router.get('/integrations', (req: AuthedRequest, res) => {
+    if (!isOwnerReq(req)) {
+      const company = requireTenant(req, res);
+      if (!company) return;
+    }
+    res.json({
+      items: [
+        {
+          key: 'erp_externo', label: 'ERP externo', status: 'nao_conectado',
+          description: 'Integração futura com ERP da empresa. Nenhuma conexão ativa.',
+        },
+        {
+          key: 'sensores_iot', label: 'Sensores IoT', status: 'nao_conectado',
+          description: 'Leituras reais de vibração/temperatura. Hoje o sensor é apenas simulado.',
+        },
+        {
+          key: 'api_publica', label: 'API pública / webhooks', status: 'nao_conectado',
+          description: 'Integração futura via API. Nenhuma chave emitida.',
+        },
+      ],
+    });
+  });
+
 
   return router;
 }

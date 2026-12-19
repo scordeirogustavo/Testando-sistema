@@ -69,8 +69,10 @@ test('PostgreSQL persistence, DEMO_MODE, rate limit and tenant isolation A vs B'
   assert.equal(boot.status, 200, JSON.stringify(boot.body));
 
   const login = async (email: string) => {
+    const companyCode = email.includes('courosul') ? 'COUROSUL' : 'CALCBRASIL';
     const res = await call('/auth/login', {
-      method: 'POST', body: JSON.stringify({ email, password: 'SenhaForte123' }),
+      method: 'POST',
+      body: JSON.stringify({ companyCode, identifier: email, password: 'SenhaForte123' }),
     });
     assert.equal(res.status, 200, `${email}: ${JSON.stringify(res.body)}`);
     return res.body.token as string;
@@ -128,12 +130,12 @@ test('PostgreSQL persistence, DEMO_MODE, rate limit and tenant isolation A vs B'
   assert.equal(prodStatus.body.demoMode, false);
   const demoLogin = await call('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'admin@courosul.com.br', password: 'SenhaForte123' }),
+    body: JSON.stringify({ companyCode: 'COUROSUL', identifier: 'admin@courosul.com.br', password: 'SenhaForte123' }),
   });
   assert.equal(demoLogin.status, 401);
   const ownerLogin = await call('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'dono@manutpro.com.br', password: 'SenhaForte123' }),
+    body: JSON.stringify({ identifier: 'dono@disponzo.com.br', password: 'SenhaForte123' }),
   });
   assert.equal(ownerLogin.status, 200);
 

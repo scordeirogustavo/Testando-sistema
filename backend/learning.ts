@@ -11,7 +11,7 @@ import type {
 } from './types.ts';
 
 /**
- * Sistemas de aprendizado do ManutPro — DESATIVADOS por padrão.
+ * Sistemas de aprendizado do Disponzo — DESATIVADOS por padrão.
  *
  * Estatística e regras explicáveis sobre o histórico real da própria empresa
  * (OS, falhas, causas, tempos, preventivas). Sem serviço externo, sem enviar

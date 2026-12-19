@@ -1,4 +1,4 @@
--- ManutPro ERP migration 001: PostgreSQL relational persistence
+-- Disponzo migration 001: PostgreSQL relational persistence
 
 CREATE TABLE IF NOT EXISTS schema_migrations (
        version INTEGER PRIMARY KEY,

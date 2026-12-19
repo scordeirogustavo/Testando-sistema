@@ -54,7 +54,7 @@ function makeAsset(id: number, tag: string, name: string): Asset {
     status: 'operando',
     operatingHours: 1000,
     acquisitionValue: 50000,
-    qrCodePayload: `MANUTPRO:${tag}`,
+    qrCodePayload: `disponzo://asset/TESTE/${tag}`,
     createdAt: '2026-01-01T00:00:00Z',
     deletedAt: null,
   };

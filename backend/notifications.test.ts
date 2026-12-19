@@ -16,7 +16,7 @@ function makeUser(overrides: Partial<User> = {}): User {
     profileId: 2,
     isSuperAdmin: false,
     name: 'Usuário Teste',
-    email: 'teste@manutpro.com.br',
+    email: 'teste@disponzo.com.br',
     passwordHash: '',
     department: 'Manutenção',
     active: true,
