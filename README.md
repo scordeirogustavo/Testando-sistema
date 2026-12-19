@@ -177,6 +177,20 @@ de cliente para fora:
   alimenta as sugestões. A arquitetura (funções puras em `backend/learning.ts`)
   permite evoluir para ML depois, sem mudar as rotas.
 
+### Conjunto público de estudo (não é dado de cliente)
+
+Para validar o comportamento antes de haver histórico próprio, a tela
+Aprendizado mostra um conjunto público/sintético de estudo, separado de
+qualquer empresa: AI4I 2020 (UCI, CC BY 4.0, DOI 10.24432/C5HS5C) alimenta e
+mede risco/causa/intervalo em divisão treino/teste, e textos MaintIE/MaintNorm
+(MIT) exemplificam ordens de serviço. NASA C-MAPSS não teve dado bruto
+incorporado (fonte oficial indisponível na importação e sem termos claros de
+redistribuição) e Microsoft Azure Predictive Maintenance não foi incorporado
+(sem licença comercial/redistribuição clara). Fontes, licenças, atribuições,
+importação (`npm run datasets:import`) e remoção estão em
+`data/public-datasets/README.md`. Métricas e limites aparecem na própria tela;
+alerta de estudo é triagem, nunca previsão garantida.
+
 
 ## Evolução: offline, integrações e confiabilidade
 

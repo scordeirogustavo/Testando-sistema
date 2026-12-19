@@ -73,6 +73,7 @@ import {
 } from './learning.ts';
 import { API_SCOPES, WEBHOOK_EVENTS, createApiKeyValue, createWebhookSecret, deliverWebhook, emitWebhook, hashSecret, timingSafeEqualText, validWebhookUrl } from './integrations.ts';
 import { buildReliabilityPanel } from './reliabilityPanel.ts';
+import { publicStudyOverview } from './publicDatasets.ts';
 import type {
   Asset,
   Company,
@@ -2188,6 +2189,9 @@ export function createApiRouter(): express.Router {
       intervalAnalyses,
       pending: suggestions.filter((s) => s.status === 'pendente'),
       decisions: suggestions.filter((s) => s.status !== 'pendente'),
+      // Estudo público/sintético, separado do histórico da empresa: só aparece
+      // com o aprendizado ativado pelo dono e não alimenta decisões reais.
+      publicStudy: publicStudyOverview(),
       disclaimer:
         'Sugestões estatísticas sobre o histórico da própria empresa. Não é previsão garantida: ' +
         'toda ação depende de aprovação humana registrada.',
